@@ -1,0 +1,69 @@
+# Local datasets and model artifacts
+*.csv
+*.xls
+*.xlsx
+*.gguf
+*.joblib
+models/*.cbm
+models/*.json
+artifacts/
+reports/private/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Runtime
+.env
+*.log
+logs/
+.data/
+data/*.db
+data/*.db-*
+data/run/
+data/logs/
+.cache/
+.DS_Store
+Thumbs.db
+
+# release bundles
+*.zip
+
+# Frontend dependencies and generated output
+site/client/node_modules/
+site/client/.env
+site/client/.env.*
+!site/client/.env.example
+
+# Local data, source datasets and large runtime models
+data/*
+!data/.gitkeep
+datasets/*
+!datasets/README.md
+models/*.gguf
+models/*before*.joblib
+*.db
+*.sqlite
+*.sqlite3
+
+# Local editor / OS artifacts
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Secrets and credentials
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials/
