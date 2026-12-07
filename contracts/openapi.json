@@ -1,0 +1,587 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CreditShield API",
+    "description": "Основной API CreditShield: анализ анкеты, пояснение переданных банком официальных причин решения и диалог с клиентом по созданному объяснению. Внутренние функции сайта и кабинета сотрудников не входят в этот API-контракт. Факторы ML-оценки не являются официальными причинами решения банка.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/explain": {
+      "post": {
+        "tags": [
+          "explanations"
+        ],
+        "summary": "Объяснить результат анализа анкеты",
+        "description": "Принимает нормализованные признаки анкеты, выполняет анализ и возвращает клиентское пояснение. Официальные причины банка в этом методе не передаются. Для вызова метода требуется действующий API-ключ в заголовке X-Bank-API-Key.",
+        "operationId": "explain_api_v1_explain_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Пояснение по факторам анкеты без официальных причин банка.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationResponse"
+                },
+                "example": {
+                  "dialog_id": "d2a4b8e3-1d66-4a2d-8f10-8f0011223344",
+                  "explanation": "При анализе анкеты наибольшее внимание привлекли сведения об использовании кредитного лимита.",
+                  "official_reasons_provided": false,
+                  "disclaimer": ""
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "API-ключ отсутствует, недействителен, отозван или истёк."
+          },
+          "403": {
+            "description": "API-ключ не имеет необходимых прав, организация отключена или IP не разрешён."
+          },
+          "429": {
+            "description": "Превышен лимит запросов API-ключа. Повторите запрос после интервала Retry-After."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-creditshield-runtime-status": "implemented",
+        "security": [
+          {
+            "BankApiKey": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bank/explain": {
+      "post": {
+        "tags": [
+          "bank-integration"
+        ],
+        "summary": "Объяснить решение банка по заявке",
+        "description": "Принимает признаки заявки и необязательные нормализованные коды официальных причин банка. Этот метод — основной вход для банковской интеграции. Для вызова метода требуется действующий API-ключ в заголовке X-Bank-API-Key. Передавайте только нормализованные категории причин из BankReasonCode. Внутренние коды банка сопоставляются на стороне банковской интеграции.",
+        "operationId": "bank_explain_api_v1_bank_explain_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankExplainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Первичное пояснение с учётом переданных банком официальных причин.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationResponse"
+                },
+                "example": {
+                  "dialog_id": "8f9b2d1f-54d8-4668-9011-123456789abc",
+                  "explanation": "При рассмотрении заявки банк учёл сведения об истории платежей и долговой нагрузке. Можно подробнее разобрать эти обстоятельства.",
+                  "official_reasons_provided": true,
+                  "disclaimer": ""
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "API-ключ отсутствует, недействителен, отозван или истёк."
+          },
+          "403": {
+            "description": "API-ключ не имеет необходимых прав, организация отключена или IP не разрешён."
+          },
+          "429": {
+            "description": "Превышен лимит запросов API-ключа. Повторите запрос после интервала Retry-After."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-creditshield-runtime-status": "implemented",
+        "security": [
+          {
+            "BankApiKey": []
+          }
+        ]
+      }
+    },
+    "/api/v1/chat": {
+      "post": {
+        "tags": [
+          "customer-dialogue"
+        ],
+        "summary": "Продолжить диалог с клиентом банка",
+        "description": "Принимает dialog_id, ранее выданный методом /api/v1/bank/explain или /api/v1/explain, и текст сообщения клиента. Возвращает ответ в рамках того же диалога. Продолжить диалог можно только с API-ключом организации, создавшей его. Для вызова метода требуется действующий API-ключ в заголовке X-Bank-API-Key.",
+        "operationId": "chat_api_v1_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "API-ключ отсутствует, недействителен, отозван или истёк."
+          },
+          "403": {
+            "description": "API-ключ не имеет необходимых прав, организация отключена или IP не разрешён."
+          },
+          "429": {
+            "description": "Превышен лимит запросов API-ключа. Повторите запрос после интервала Retry-After."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-creditshield-runtime-status": "implemented",
+        "security": [
+          {
+            "BankApiKey": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BankExplainRequest": {
+        "properties": {
+          "features": {
+            "$ref": "#/components/schemas/CustomerFeatures"
+          },
+          "official_reason_codes": {
+            "items": {
+              "$ref": "#/components/schemas/BankReasonCode"
+            },
+            "type": "array",
+            "maxItems": 7,
+            "title": "Official Reason Codes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "features"
+        ],
+        "title": "BankExplainRequest",
+        "example": {
+          "features": {
+            "DebtRatio": 0.36,
+            "MonthlyIncome": 5200,
+            "NumberOfDependents": 1,
+            "NumberOfOpenCreditLinesAndLoans": 8,
+            "NumberOfTime30-59DaysPastDueNotWorse": 1,
+            "NumberOfTime60-89DaysPastDueNotWorse": 0,
+            "NumberOfTimes90DaysLate": 0,
+            "NumberRealEstateLoansOrLines": 1,
+            "RevolvingUtilizationOfUnsecuredLines": 0.72
+          },
+          "official_reason_codes": [
+            "payment_history",
+            "debt_burden"
+          ]
+        }
+      },
+      "BankReasonCode": {
+        "type": "string",
+        "enum": [
+          "payment_history",
+          "credit_utilization",
+          "debt_burden",
+          "income_verification",
+          "active_credit_commitments",
+          "credit_history_completeness",
+          "application_data"
+        ],
+        "title": "BankReasonCode",
+        "description": "Partner-neutral reason categories; bank-specific codes must be mapped upstream."
+      },
+      "ChatRequest": {
+        "properties": {
+          "dialog_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 16,
+            "title": "Dialog Id"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Message"
+          },
+          "feature_changes": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Feature Changes",
+            "description": "Необязательные точные значения для сценарного пересчёта; ключи — имена 9 используемых моделью признаков."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dialog_id",
+          "message"
+        ],
+        "title": "ChatRequest",
+        "example": {
+          "dialog_id": "8f9b2d1f-54d8-4668-9011-123456789abc",
+          "feature_changes": {},
+          "message": "Что больше всего повлияло на оценку?"
+        }
+      },
+      "ChatResponse": {
+        "properties": {
+          "dialog_id": {
+            "type": "string",
+            "title": "Dialog Id",
+            "description": "Идентификатор исходного диалога."
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer",
+            "description": "Ответ на сообщение клиента."
+          },
+          "scenario_updated": {
+            "type": "boolean",
+            "title": "Scenario Updated",
+            "description": "Был ли выполнен сценарный пересчёт после feature_changes.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dialog_id",
+          "answer"
+        ],
+        "title": "ChatResponse",
+        "example": {
+          "answer": "Использование доступного кредитного лимита — один из факторов, который учитывается при анализе анкеты. Могу подробнее пояснить, как этот показатель отражается на оценке.",
+          "dialog_id": "8f9b2d1f-54d8-4668-9011-123456789abc",
+          "scenario_updated": false
+        }
+      },
+      "CustomerFeatures": {
+        "properties": {
+          "RevolvingUtilizationOfUnsecuredLines": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revolvingutilizationofunsecuredlines",
+            "description": "Доля использованного необеспеченного возобновляемого лимита."
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 120.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age",
+            "description": "Устаревшее поле для совместимости. Не используется моделью и не сохраняется."
+          },
+          "NumberOfTime30-59DaysPastDueNotWorse": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numberoftime30-59Dayspastduenotworse"
+          },
+          "DebtRatio": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debtratio",
+            "description": "Коэффициент долговой нагрузки из датасета."
+          },
+          "MonthlyIncome": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthlyincome",
+            "description": "Ежемесячный доход; валюта зависит от исходного источника."
+          },
+          "NumberOfOpenCreditLinesAndLoans": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numberofopencreditlinesandloans"
+          },
+          "NumberOfTimes90DaysLate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numberoftimes90Dayslate"
+          },
+          "NumberRealEstateLoansOrLines": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numberrealestateloansorlines"
+          },
+          "NumberOfTime60-89DaysPastDueNotWorse": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numberoftime60-89Dayspastduenotworse"
+          },
+          "NumberOfDependents": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numberofdependents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "RevolvingUtilizationOfUnsecuredLines",
+          "NumberOfTime30-59DaysPastDueNotWorse",
+          "DebtRatio",
+          "MonthlyIncome",
+          "NumberOfOpenCreditLinesAndLoans",
+          "NumberOfTimes90DaysLate",
+          "NumberRealEstateLoansOrLines",
+          "NumberOfTime60-89DaysPastDueNotWorse",
+          "NumberOfDependents"
+        ],
+        "title": "CustomerFeatures"
+      },
+      "ExplainRequest": {
+        "properties": {
+          "features": {
+            "$ref": "#/components/schemas/CustomerFeatures"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "features"
+        ],
+        "title": "ExplainRequest",
+        "example": {
+          "features": {
+            "DebtRatio": 0.36,
+            "MonthlyIncome": 5200,
+            "NumberOfDependents": 1,
+            "NumberOfOpenCreditLinesAndLoans": 8,
+            "NumberOfTime30-59DaysPastDueNotWorse": 1,
+            "NumberOfTime60-89DaysPastDueNotWorse": 0,
+            "NumberOfTimes90DaysLate": 0,
+            "NumberRealEstateLoansOrLines": 1,
+            "RevolvingUtilizationOfUnsecuredLines": 0.72
+          }
+        }
+      },
+      "ExplanationResponse": {
+        "properties": {
+          "dialog_id": {
+            "type": "string",
+            "title": "Dialog Id",
+            "description": "Идентификатор диалога. Передавайте его в последующих запросах /api/v1/chat."
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation",
+            "description": "Клиентское пояснение, сформированное на основе переданных сведений."
+          },
+          "official_reasons_provided": {
+            "type": "boolean",
+            "title": "Official Reasons Provided",
+            "description": "Передал ли банк подтверждённые коды причин решения."
+          },
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer",
+            "description": "Поле сохранено для совместимости клиентских интеграций.",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dialog_id",
+          "explanation",
+          "official_reasons_provided"
+        ],
+        "title": "ExplanationResponse",
+        "example": {
+          "dialog_id": "8f9b2d1f-54d8-4668-9011-123456789abc",
+          "disclaimer": "",
+          "explanation": "При анализе анкеты наибольшее внимание привлекли сведения об использовании кредитного лимита. Это фактор оценки анкеты, а не подтверждённая причина решения банка.",
+          "official_reasons_provided": false
+        }
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "BankApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Bank-API-Key",
+        "description": "Индивидуальный API-ключ организации. Требуется для каждого метода основного API CreditShield."
+      }
+    }
+  },
+  "x-creditshield-contract-kind": "core-decision-and-dialogue-api",
+  "x-creditshield-release-boundary": "This contract documents only the CreditShield decision-explanation engine and customer dialogue. Website cabinet services are private application routes and are intentionally excluded."
+}
