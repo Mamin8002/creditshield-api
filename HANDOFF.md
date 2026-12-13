@@ -12,7 +12,9 @@
 - **Локальный base HEAD перед stage-2 commit:** `737ead668f1bebdfffe0259ac3823b16fcbc6fee` (`docs: record final preparation commit`).
 - **Remote до stage-2 commit:** тот же SHA `737ead668f1bebdfffe0259ac3823b16fcbc6fee`; branch опубликована пользователем и является default branch GitHub. Отдельного `main` ref нет.
 - **Git identity:** author/committer `mamin8002 <mamin8002@yandex.ru>`; локально проверено через `git var`.
-- **P1 commit:** ещё не создан на момент этой записи; после обновления HANDOFF сначала создать implementation commit, затем при необходимости отдельный handoff-only commit.
+- **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`); author/committer — требуемая identity.
+- **HEAD на момент этой записи:** `46a4e04281c1912a5220d1ecfab798586620dce6`; локальная ветка `ahead 1` относительно origin, рабочее дерево после implementation commit было чистым.
+- **Публикация:** stage-2 commit ещё не отправлен на GitHub; требуется один обычный `git push`, после чего сверить remote SHA и дождаться Actions.
 
 ### P1 implementation
 
@@ -39,7 +41,7 @@
 - P2 не начат. Не добавлять domain entities, explain/simulate/verify, evidence resolver; это следующий отдельный этап.
 - Миграции, tenant auth/RLS, immutable persistence, durable queue/leases/retries/fencing/outbox, delivery/review, ML, Qwen, billing и production hardening не реализованы.
 - Workflow создан, но GitHub Actions не проверен на stage-2 SHA до публикации этого коммита (BLK-003).
-- Новые stage-2 изменения нужно закоммитить локально, затем владелец выполняет `git push -u origin feat/creditshield-explanations` в собственном терминале и вводит PAT только в password prompt; `credential.helper store` уже настроен, но сохранённая запись ранее не была обнаружена. Не читать `~/.git-credentials` и не просить токен в чате.
+- Stage-2 implementation уже закоммичен локально (`46a4e04281c1912a5220d1ecfab798586620dce6`). Владелец выполняет `git push -u origin feat/creditshield-explanations` в собственном терминале и вводит PAT только в password prompt; `credential.helper store` уже настроен, но сохранённая запись ранее не была обнаружена. Не читать `~/.git-credentials` и не просить токен в чате.
 - После push сверить remote SHA и получить завершённые GitHub Actions jobs. Отдельный `main` отсутствует; не создавать его и не открывать PR до согласованного base ref владельцем (BLK-001).
 - Не выполнять merge, release, deploy и не начинать P2.
 
