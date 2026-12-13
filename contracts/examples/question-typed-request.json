@@ -1,0 +1,6 @@
+{
+  "intent": "CALCULATION",
+  "parameters": {
+    "calculation_code": "UTILIZATION_PERCENT"
+  }
+}

@@ -35,7 +35,9 @@ def _error_body(code: str, detail: str, fields: list[str] | None = None) -> dict
         "trace_id": current_request_id.get(),
     }
     if fields:
-        body["fields"] = fields[:20]
+        body["field_errors"] = [
+            {"path": field[:256], "code": "INVALID_FIELD"} for field in fields[:20] if field
+        ]
     return body
 
 

@@ -1,0 +1,9 @@
+{
+  "id": "ctx_demo_01",
+  "schema_version": "decision-context.v1",
+  "context_version": 1,
+  "data_hash": "b27f2aa44f77421d8152d35493d4f906f7da90704beb1b00cfc0ea737b12b383",
+  "target_operation": "REGISTER_DECISION",
+  "subject_binding_status": "VERIFIED",
+  "registered_at": "2026-12-10T09:31:00Z"
+}

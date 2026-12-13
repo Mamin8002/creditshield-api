@@ -1,0 +1,23 @@
+{
+  "id": "dialog_demo_01",
+  "explanation_id": "exp_demo_01",
+  "decision_id": "dec_demo_01",
+  "revision_id": "rev_demo_01",
+  "revision_version": 1,
+  "historical": false,
+  "version": 2,
+  "messages": [
+    {
+      "id": "message_demo_01",
+      "role": "USER",
+      "content": "Что означает 94%?",
+      "created_at": "2026-12-10T09:35:00Z"
+    },
+    {
+      "id": "message_demo_02",
+      "role": "ASSISTANT",
+      "content": "Это доля использования указанного лимита.",
+      "created_at": "2026-12-10T09:35:01Z"
+    }
+  ]
+}

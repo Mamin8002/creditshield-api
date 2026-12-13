@@ -98,6 +98,7 @@ This repository does not build a website, frontend, customer/bank portal, admin 
 - [Architecture](docs/architecture.md)
 - [Configuration](docs/configuration.md)
 - [API contract](docs/api-contract.md)
+- [Server-to-server integration guide](docs/integration.md)
 - [Production-readiness criteria](docs/production-readiness.md)
 - [Current progress](PROGRESS.md)
 - [Open blockers](BLOCKERS.md)

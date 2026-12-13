@@ -1,9 +1,13 @@
 {
-  "id": "exp_demo_limited",
+  "id": "exp_demo_03",
+  "decision_id": "dec_demo_01",
+  "revision_id": "rev_demo_01",
+  "revision_version": 1,
+  "result_version": 1,
   "status": "LIMITED",
   "terminal": true,
   "projection": {
-    "id": "exp_demo_limited",
+    "id": "projection_demo_empty",
     "status": "LIMITED",
     "mode": null,
     "official_reasons": [],
@@ -11,6 +15,8 @@
     "risk_factors": [],
     "facts": [],
     "model_status": "UNAVAILABLE",
+    "model_version": null,
+    "applicability": null,
     "summary": "Объяснение сейчас недоступно.",
     "recommendations": [],
     "capabilities": {

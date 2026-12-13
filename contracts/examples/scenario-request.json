@@ -1,0 +1,7 @@
+{
+  "base_revision_id": "rev_demo_01",
+  "base_revision_version": 1,
+  "changes": {
+    "RevolvingUtilizationOfUnsecuredLines": 0.7
+  }
+}

@@ -130,6 +130,8 @@ Docker Compose должен запускать API, PostgreSQL и отдельн
 
 Единая ошибка содержит machine `code`, безопасный `detail`, `trace_id` и допустимые сведения о полях. Описать HTTP 400/401/403/404/409/422/429/503, `Retry-After`, повторяемость и скрытие существования чужих объектов. Ошибки не должны требовать разбора текста. Использовать стабильные `operationId`, максимальные размеры, precision, timezone, required/nullable и версионирование контракта.
 
+Базовый каталог кодов HTTP-контракта: `400 INVALID_REQUEST`, `401 UNAUTHENTICATED`, `403 PERMISSION_DENIED`, `404 RESOURCE_NOT_FOUND`, `409` — доменный код конфликта (включая `IDEMPOTENCY_CONFLICT`, `REVISION_CONFLICT`, `REVISION_SUPERSEDED`, `DELIVERY_CONFLICT`, `EVENT_CONFLICT`), `422 VALIDATION_ERROR`, `429 RATE_LIMITED`, `500 INTERNAL_ERROR`, `503 DEPENDENCY_UNAVAILABLE`. В теле `trace_id` совпадает с серверным `X-Request-ID`; пользовательские correlation headers не принимаются как источник request ID. `Location` содержит фактический URI, а не примерный ID из документации.
+
 ### 4.3. Клиентская projection
 
 Projection — отдельное представление с allowlist разрешённых полей. Пример LIMITED/FACTS_ONLY (только синтетическая деградация):
@@ -236,11 +238,27 @@ Projection — отдельное представление с allowlist раз
 
 Нормативные примитивы:
 
-1. `data_hash = H(["bind-v1", schema_version, operation, body])`. Для create `body` — ровно десять §4.1 keys; для revise — `previous_revision_id`, `expected_version`, `reason_code`, `features`. Не включать будущий context ID, secrets и transport headers.
+1. `data_hash = H(["bind-v1", schema_version, operation, body])`. Для создания решения `schema_version="creditshield.decision-features.v1"`, `operation="REGISTER_DECISION"`, `body` — ровно десять §4.1 keys. Для исправления `schema_version="creditshield.decision-revision.v1"`, `operation="REVISE_DECISION"`, `body` — `previous_revision_id`, `expected_version`, `reason_code`, `features`. Не включать будущий context ID, secrets и transport headers. Поле `schema_version="decision-context.v1"` в самом JSON регистрации контекста версионирует DTO контекста и не заменяет версию тела, которое связывает `data_hash`.
 2. Registration context имеет собственное тело с data_hash, субъектом, продуктом, профилем, целевой операцией и доверенными метаданными (для revision также decision ID). Его repeat fingerprint не зависит от будущего ID.
-3. Operation fingerprint: `H(["op-v1", schema_version, operation, target, body, context_ref, subject, profile_version, expected_dialog_version, semantic_params])`. `context_ref` null при регистрации, далее `[id, version]`; неприменимые параметры — null; `semantic_params` — закрытый список семантически значимых path/query/header параметров без secrets, idempotency key и trace IDs.
+3. Operation fingerprint: `H(["op-v1", schema_version, operation, target, body, context_ref, subject, profile_version, expected_dialog_version, semantic_params])`. Для всех операций API v1 `schema_version="creditshield.rest.v1"`; `operation` — точный case-sensitive OpenAPI `operationId`; `target` — стабильный ID path-resource либо null для collection registration. `context_ref` null при регистрации контекста, далее `[id, version]`; `subject` и `profile_version` берутся из проверенного context; неприменимые параметры — null; `semantic_params` — закрытый список семантически значимых path/query/header параметров без secrets, idempotency key и trace IDs.
 
-Эталон: лексемы `0.94`, `0.940`, `9.4e-1` дают bytes hex `302e3934` и SHA-256 `119e73caef7730ccc4c080b14f716ece0b91fddf01b5b6bac2a57f54d3465157`. Проверить совместимую реализацию Python и server-side JavaScript, общие vectors с escaping/negative zero/non-ASCII. Одинаковое тело с разными contexts даёт одинаковый `data_hash`, но разные operation fingerprints.
+**Нормализация fingerprint для текущего набора операций v1:**
+
+| operationId | `target` | `context_ref` | `subject` / `profile_version` | `expected_dialog_version` | `semantic_params` |
+|---|---|---|---|---|---|
+| `registerDecisionContext` | null | null | из тела регистрации контекста | null | null |
+| `createDecision` | null | `Decision-Context-Id` → `[context_id, context_version]` | из проверенного context | null | null |
+| `createDecisionRevision` | `decision_id` | новый `Decision-Context-Id` → `[context_id, context_version]` | из нового context | null | null |
+| `createExplanation` | `decision_id` | context текущей revision решения | из context текущей revision | null | null |
+| `createDeliveryReceipt` | `explanation_id` | context revision указанного explanation | из context | null | null |
+| `askExplanationQuestion` | `explanation_id` | context revision указанного explanation | из context | значение из body; при первом вопросе без dialog — null | null |
+| `createScenario` | `explanation_id` | context базовой revision из request | из context | null | null |
+| `createReview` | `explanation_id` | context revision указанного explanation | из context | null | null |
+| `acceptReviewEvent` | `review_id` | context revision соответствующего review | из context | null | null |
+
+Для `askExplanationQuestion` поле `expected_dialog_version` извлекается из транспортного body в отдельную позицию fingerprint и исключается из канонического `body`; `dialog_id` остаётся в business body. Для `createDeliveryReceipt` поле `delivery_token` не входит в fingerprint как секретный credential; остальные поля квитанции остаются в business body. `Decision-Context-Id` не дублируется в `semantic_params`: он преобразуется в `context_ref`. `Idempotency-Key`, `Authorization`, `X-Request-ID`, `trace_id` и transport headers не входят в business body/fingerprint. В текущем v1 нет дополнительных query-параметров и семантических headers, поэтому `semantic_params=null`; при появлении таких параметров требуется обновить контрактную ревизию и vectors до включения маршрута.
+
+Эталон: лексемы `0.94`, `0.940`, `9.4e-1` дают bytes hex `302e3934` и SHA-256 `119e73caef7730ccc4c080b14f716ece0b91fddf01b5b6bac2a57f54d3465157`. Дополнительные примитивные vectors (escaping, negative zero, non-ASCII, key ordering) хранятся в `contracts/canonicalization-v1.json`. Проверить совместимую реализацию Python и server-side JavaScript. Одинаковое тело с разными contexts даёт одинаковый `data_hash`, но разные operation fingerprints. Набор vectors фиксирует ожидаемые bytes/digests, но не означает, что canonicalizer или cross-language acceptance уже реализованы.
 
 ### 6.4. R02: replay order и scopes
 

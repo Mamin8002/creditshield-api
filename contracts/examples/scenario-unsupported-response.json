@@ -1,0 +1,12 @@
+{
+  "id": "scenario_demo_01",
+  "decision_id": "dec_demo_01",
+  "revision_id": "rev_demo_01",
+  "base_revision_version": 1,
+  "status": "UNSUPPORTED",
+  "code": "SCENARIO_UNSUPPORTED",
+  "explanation": "Недостаточно проверенных данных для пересчёта этого сценария.",
+  "changed_fields": [
+    "RevolvingUtilizationOfUnsecuredLines"
+  ]
+}

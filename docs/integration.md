@@ -1,0 +1,115 @@
+# CreditShield — server-to-server integration guide
+
+This guide is for a bank/MFO backend developer integrating with the CreditShield v1 contract. It does not describe a borrower-facing UI.
+
+> **Runtime status:** the `/v1/*` operations below are currently `contract-only`. Only `/health/live` and `/health/ready` are enabled in the P1 runtime. The commands are contract examples for later integration tests; do not send real borrower or production data until the API/database/security stages are implemented and accepted.
+
+## 1. Prepare a local client
+
+Use a disposable local environment and a bank profile explicitly marked synthetic. Do not copy real credentials into a shell history or the repository.
+
+```bash
+export CREDITSHIELD_BASE_URL="http://127.0.0.1:8000"
+export CREDITSHIELD_SERVICE_TOKEN="<local-only-service-token>"
+```
+
+Every mutation uses a unique, opaque `Idempotency-Key`. On timeout or a lost response, retry the same operation with the same key and identical body. Never generate a new key just because the response was not received.
+
+## 2. Register trusted context and the decision
+
+The context body has pseudonymous subject references, profile version, trusted bank metadata, target operation and the hash of the bound feature payload. The `data_hash` in the checked-in sample is calculated over the exact synthetic feature fixture using the canonicalization contract in [`api-contract.md`](api-contract.md#канонизация-и-hash-separation). Replace neither the body nor its hash independently.
+
+```bash
+curl --fail-with-body --include \
+  --request POST "$CREDITSHIELD_BASE_URL/v1/decision-contexts" \
+  --header "Authorization: Bearer $CREDITSHIELD_SERVICE_TOKEN" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: demo-context-register-0001" \
+  --data-binary @contracts/examples/decision-context-request.json
+```
+
+The successful response has `id` and `context_version`. Use this context ID only for the same organization, integration, subject, product/profile and bound data. The example context itself is immutable.
+
+```bash
+export CREDITSHIELD_CONTEXT_ID="<context-id-from-response>"
+
+curl --fail-with-body --include \
+  --request POST "$CREDITSHIELD_BASE_URL/v1/decisions" \
+  --header "Authorization: Bearer $CREDITSHIELD_SERVICE_TOKEN" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: demo-decision-register-0001" \
+  --header "Decision-Context-Id: $CREDITSHIELD_CONTEXT_ID" \
+  --data-binary @contracts/examples/decision-features.json
+```
+
+The `201` response contains `decision_id`, `revision_id`, `revision_version=1`, `data_hash` and server `received_at`. The response `Location` is the canonical URI of the created decision. `received_at` is not a substitute for missing bank `decision_at`.
+
+## 3. Queue and poll an explanation
+
+```bash
+export CREDITSHIELD_DECISION_ID="<decision-id-from-response>"
+
+curl --fail-with-body --include \
+  --request POST "$CREDITSHIELD_BASE_URL/v1/decisions/$CREDITSHIELD_DECISION_ID/explanations" \
+  --header "Authorization: Bearer $CREDITSHIELD_SERVICE_TOKEN" \
+  --header "Idempotency-Key: demo-explanation-create-0001"
+```
+
+The `202` response returns an explanation ID and `Location`. Poll the supplied resource with GET. Polling is read-only and never creates a usage unit.
+
+```bash
+export CREDITSHIELD_EXPLANATION_ID="<explanation-id-from-response>"
+
+curl --fail-with-body --include \
+  "$CREDITSHIELD_BASE_URL/v1/explanations/$CREDITSHIELD_EXPLANATION_ID" \
+  --header "Authorization: Bearer $CREDITSHIELD_SERVICE_TOKEN"
+```
+
+The `200` response is exactly one status branch (`QUEUED`, `RUNNING`, `SUPERSEDED`, `FAILED`, `COMPLETED` or `LIMITED`). Pending, superseded and failed branches have no projection or delivery. For a final projection, apply its current disclosure and status; do not infer a hidden bank reason from `UNAVAILABLE`.
+
+## 4. Correct a decision without overwriting history
+
+Prepare a new `REVISE_DECISION` context whose `data_hash` matches the entire revision body (`previous_revision_id`, `expected_version`, `reason_code`, `features`). The context must bind to the same bank, subject and decision. Then:
+
+```bash
+export CREDITSHIELD_REVISION_CONTEXT_ID="<revision-context-id>"
+
+curl --fail-with-body --include \
+  --request POST "$CREDITSHIELD_BASE_URL/v1/decisions/$CREDITSHIELD_DECISION_ID/revisions" \
+  --header "Authorization: Bearer $CREDITSHIELD_SERVICE_TOKEN" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: demo-revision-0001" \
+  --header "Decision-Context-Id: $CREDITSHIELD_REVISION_CONTEXT_ID" \
+  --data-binary @contracts/examples/decision-revision-request.json
+```
+
+Expected version is optimistic concurrency control. One concurrent correction can win; another request based on the stale version receives `409`. The old snapshot remains immutable and its explanation becomes `SUPERSEDED` for current reads.
+
+## 5. Confirm client display, not merely HTTP delivery
+
+Only when the trusted GET response contains a `delivery` envelope may the bank use that opaque token to confirm its own `CLIENT_DISPLAYED` event. Never expose the token to the borrower, chat history, browser logs, caches, telemetry or general application logs. A receipt is not a bank review state and not proof that the bank started considering an appeal.
+
+```bash
+curl --fail-with-body --include \
+  --request POST "$CREDITSHIELD_BASE_URL/v1/explanations/$CREDITSHIELD_EXPLANATION_ID/delivery-receipts" \
+  --header "Authorization: Bearer $CREDITSHIELD_SERVICE_TOKEN" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: demo-receipt-0001" \
+  --data-binary @contracts/examples/delivery-receipt-request.json
+```
+
+The file is synthetic and its token is not a credential. For a real flow, construct the receipt from the envelope received by the bank server. A new accepted receipt returns `201`; an exact business duplicate returns `200` with the previous `receipt_id`. Observe the audit v6 priority for an occupied transport key conflict before `delivery_id` deduplication. Never treat a GET as a delivery receipt.
+
+For questions, `QuestionResponse.intent_source` is `local_llm` only when the local Qwen returned an accepted structured intent; a safe template fallback uses `template`. Do not report the template path as a successful model invocation.
+
+## 6. Request IDs, machine errors and retries
+
+Every response carries server-generated `X-Request-ID`; the error envelope repeats it in `trace_id`. The client must not supply or control this identifier. Use `code` and HTTP status for programmatic handling, never parse `detail`.
+
+For `429` and `503`, honor `Retry-After`. A safe retry after timeout or a transient `500` uses the exact same `Idempotency-Key` and body. A `409` requires inspecting the conflict and must not be blindly retried with a new key. A `404` does not prove that a foreign object exists.
+
+## 7. Contract validation for a consumer
+
+Validate your generated client against [`contracts/openapi.json`](../contracts/openapi.json) and the JSON examples in [`contracts/examples/`](../contracts/examples/). The ten-feature object has exactly ten required source field names. Trusted context, subject binding, product/profile metadata and official reason references must not be added to that feature vector. Do not use any sample model factor as an actual CreditShield prediction.
+
+The event schemas under [`contracts/events/`](../contracts/events/) are separate from HTTP payloads. An `explanation.ready` consumer re-fetches the current explanation and checks currentness; a `usage.recorded` consumer deduplicates by `event_id`. No event contains a projection, borrower feature vector, chat body or delivery token.

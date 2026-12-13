@@ -1,0 +1,30 @@
+{
+  "schema_version": "decision-context.v1",
+  "data_hash": "516e64973805167075abe2429782714d31151b5a8b8e6240cedd09d2a013847c",
+  "subject_ref": "subject-demo-01",
+  "subject_binding_ref": "bank-subject-binding-demo-01",
+  "product_code": "CASH_LOAN_DEMO",
+  "profile_version": "gmsc-demo-v1",
+  "target_operation": "REVISE_DECISION",
+  "trusted_metadata": {
+    "decision_outcome": "DECLINED",
+    "external_decision_id": "bank-decision-demo-01",
+    "decision_at": "2026-12-10T09:30:00Z",
+    "source_system": "bank-core-demo",
+    "official_reason_refs": [
+      {
+        "code": "BANK_REASON_DEMO_01",
+        "catalog_version": "demo-1",
+        "source_record_ref": "decision-reason-row-01"
+      }
+    ],
+    "additional_amounts": [
+      {
+        "amount_type": "EXAMPLE_TOTAL_OBLIGATION",
+        "amount": 12000.0,
+        "currency": "RUB"
+      }
+    ]
+  },
+  "related_decision_id": "dec_demo_01"
+}

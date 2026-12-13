@@ -1,0 +1,8 @@
+{
+  "review_id": "review_demo_01",
+  "event_id": "bank-review-event-001",
+  "state": "IN_REVIEW",
+  "state_version": 3,
+  "duplicate": false,
+  "accepted_at": "2026-12-10T10:00:01Z"
+}

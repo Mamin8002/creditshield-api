@@ -1,5 +1,8 @@
 {
   "id": "exp_demo_failed",
+  "decision_id": "dec_demo_01",
+  "revision_id": "rev_demo_01",
+  "revision_version": 1,
   "status": "FAILED",
   "terminal": true,
   "code": "COMPUTATION_FAILED"

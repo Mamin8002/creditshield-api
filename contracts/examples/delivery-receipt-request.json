@@ -1,0 +1,12 @@
+{
+  "delivery_id": "delivery_demo_01",
+  "delivery_token": "opaque-demo-token-that-is-not-a-secret-0123456789",
+  "revision_id": "rev_demo_01",
+  "result_version": 1,
+  "projection_id": "projection_demo_01",
+  "rule_version": "local-test-policy-v1",
+  "issued_at": "2026-12-10T09:34:00Z",
+  "expires_at": "2026-12-10T09:49:00Z",
+  "event": "CLIENT_DISPLAYED",
+  "displayed_at": "2026-12-10T09:35:10Z"
+}

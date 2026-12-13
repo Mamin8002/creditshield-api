@@ -1,10 +1,10 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-13 (P1 реализован, проверен локально и на GitHub Actions; коммиты опубликованы, все три удалённые CI job успешны).
+Последнее обновление: 2026-12-13 23:35 (+05:00). Контрактная задача этапа 03 выполнена в локальном рабочем дереве; после повторного review исправлена JSON Schema constraint parity для AdditionalAmount. Commit/push/CI нового SHA остаются незавершёнными.
 
 ## Текущее состояние
 
-**Этап:** P1 — архитектурная основа, API design contract и CI. P0 завершён. P1 локально реализован и прошёл все локальные проверки; P2 не начат.
+**Этап:** проектные шаги 01–02 завершены. Шаг 03 — проектирование API и контрактов — локально реализован и проходит проверки; новая работа ещё не закоммичена. P0/P1 foundation complete; P2 и шаг 04 (PostgreSQL/auth/isolation) не начаты.
 
 **Локальный каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`
 **Целевой remote:** `https://github.com/Mamin8002/creditshield-api.git`
@@ -14,7 +14,9 @@
 **Состояние GitHub:** `feat/creditshield-explanations` опубликована и является default branch. Отдельного `main` ref нет. GitHub app подтверждает `push=true`, `admin=true`.
 
 **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`).
-**P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`). Оба коммита опубликованы, author/committer — `mamin8002 <mamin8002@yandex.ru>`. Локальный HEAD и `origin/feat/creditshield-explanations` совпадают на `43ec63316b3e3021b5002d17c0f457c8caeab6c9`; рабочее дерево чистое.
+**P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
+**Последний опубликованный HEAD:** `5364dea8b7f98c7bedcb03e1f5f99c2047759ee6` (`docs: record successful P1 GitHub CI`); локальный HEAD и origin совпадают на этом SHA до текущего contract commit. Рабочая ветка `feat/creditshield-explanations`; локальное дерево содержит незакоммиченные API-контрактные изменения.
+Author/committer следующих коммитов: `mamin8002 <mamin8002@yandex.ru>`. Отдельного `main` нет; PR пока не создавался.
 
 ## Исходные материалы
 
@@ -76,6 +78,10 @@
 - Добавлен async PostgreSQL adapter (SQLAlchemy + Psycopg), `/health/live` и `/health/ready`, единый safe error envelope, серверный request ID, JSON logger с allowlist.
 - Добавлена `DecisionFeatures` с десятью точными alias из §4.1 ТЗ: strict numeric, forbid extra, bool/NaN/Infinity rejected, null разрешён только для `MonthlyIncome` и `NumberOfDependents`, integer counts nonnegative; ratio не обрезается.
 - Создан статический `contracts/openapi.json` с Idempotency/Decision Context headers, error envelope и непересекающимися GET branches. Синтетические JSON-примеры в `contracts/examples/` проходят проверку JSON Schema. Все `/v1/*` операции явно помечены `contract-only`; runtime включает только health endpoints.
+- Контрактное покрытие этапа 03 расширено: полный маршрутный каталог для context/decision/revision/explanation/receipt/question/dialog/scenario/review/event; точные error codes и headers; события `explanation.ready` и `usage.recorded`; `docs/api-contract.md` и `docs/integration.md` с последовательностью server-to-server интеграции.
+- Pydantic и OpenAPI JSON Schema синхронизированы для binding context, recommendation references, question/dialog preconditions, typed intents, review event oneOf, disclosure mode/source consistency и пустого `LIMITED/mode=null`. Примеры привязаны к вычисленным `data_hash`, а не к фиктивным hash placeholders.
+- R02 и audit v6 закреплены в контракте: scope ключа, fingerprint formula/operationId/target/context_ref, `expected_dialog_version` extraction, исключение `delivery_token`, replay-before-precondition и receipt-specific key-conflict-before-delivery-dedup. В OpenAPI добавлены extensions, описывающие scope/order/target.
+- `contracts/canonicalization-v1.json` содержит контрольные UTF-8/hex/SHA-256 vectors и rejected inputs; это эталоны для будущей реализации, не реализация canonicalizer. `intent_source` различает `local_llm` и `template`, чтобы резервный ответ не засчитывался как запуск Qwen.
 - Создан отдельный worker process: DB check, graceful SIGINT/SIGTERM, журналируемый standby; потребления задач нет до P5.
 - Закреплены Python 3.12 и runtime/dev зависимости в `pyproject.toml`/`uv.lock`; добавлены Ruff, mypy, pytest/Hypothesis, Dockerfile, Compose, Makefile, документация и GitHub Actions с минимальными permissions.
 - Docker images pinned by digest: Python 3.12.16 и PostgreSQL 17.12. API/worker non-root UID 10001, read-only root filesystem, localhost bindings, tmpfs, dropped capabilities, healthchecks.
@@ -90,11 +96,11 @@
 | Ruff lint | PASS |
 | strict mypy | PASS, 18 source files |
 | `tests/unit` | PASS, 16 тестов |
-| `tests/contracts` | PASS, 31 тест, включая OpenAPI 3.1 validator и JSON Schema examples |
+| `tests/contracts` | PASS, 55 тестов, включая OpenAPI 3.1 validator, Pydantic/JSON Schema consistency, JSON examples, idempotency, hash fixtures, GET oneOf branches и question/scenario state parity |
 | registry/docs check | PASS, 65 baseline + 12 SUP IDs |
 | worker lifecycle | PASS |
-| `make test-e2e` | PASS: clean Docker build, PG healthy, API live/ready, worker standby, UID 10001, read-only FS, graceful stop |
-| PostgreSQL integration test внутри Compose | PASS, 1 тест на реальном PostgreSQL 17.12 |
+| `API_PORT=18080 POSTGRES_PORT=15432 make test-e2e` | PASS на текущем локальном дереве: clean Docker build, PG healthy, API live/ready, worker standby, UID 10001, read-only FS, graceful stop |
+| PostgreSQL integration test внутри Compose | PASS, `1 passed` на реальном PostgreSQL 17.12 |
 | GitHub Actions run `49139731502` на SHA `43ec63316b3e3021b5002d17c0f457c8caeab6c9` | PASS: quality/unit/contracts, PostgreSQL integration и Docker Compose clean-start — все три jobs `success` |
 
 Установленный `uv` — 0.13.15. Docker smoke запускается в уникальном Compose project с собственным volume и удаляет только его; предсуществовавшие `creditshield-api-explainer-1` и `creditshield-api-db-1` не затрагивались.
@@ -108,11 +114,12 @@
 
 ## Не выполнено / не подтверждено после P1
 
-- Stage-2 implementation и handoff commits опубликованы; remote SHA совпадает с local HEAD.
-- GitHub Actions run `49139731502` завершился `success`; все три job на точном SHA прошли (BLK-003 RESOLVED).
+- Последний remote SHA `5364dea...`; текущий расширенный API-contract diff локален и ещё не опубликован. Удалённый CI для этого diff не запускался.
+- GitHub Actions run `49139963207` завершился `success` на точном SHA `5364dea8b7f98c7bedcb03e1f5f99c2047759ee6`; все три jobs прошли. [Workflow run](https://github.com/Mamin8002/creditshield-api/actions/runs/49139963207).
+- Локальный текущий diff прошёл `make ci` (16 unit + 55 contract), `make test-e2e` (1 PostgreSQL integration test) и `git diff --check`.
 - PR в `main` не создаётся, пока владелец не подготовит согласованный `main` base ref (BLK-001). Никаких merge/release/deploy не выполнялось.
 - Production readiness не заявляется; acceptance registry по-прежнему нормативен, обязательные будущие критерии не получают PASS от P1 tests.
 
 ## Следующее действие
 
-Следующее действие: сохранить текущую ветку и результаты P1; следующий этап начинать только по отдельному запросу. При следующих локальных коммитах выполнить push самостоятельно через сохранённый Git credential и дождаться обязательных GitHub Actions jobs. Не bootstrap-ить `main`, не сливать PR и не выполнять release/deploy.
+Проверить полный `git diff` и restricted-artifact scan, обновить `HANDOFF.md`/`BLOCKERS.md`, затем создать commit в `feat/creditshield-explanations`, выполнить non-interactive push и проверить точный SHA/все GitHub Actions jobs. Не начинать шаг 04 или P2, не bootstrap-ить `main`, не создавать PR, не выполнять merge/release/deploy.

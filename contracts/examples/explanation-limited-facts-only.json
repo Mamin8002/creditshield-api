@@ -1,0 +1,32 @@
+{
+  "id": "exp_demo_02",
+  "decision_id": "dec_demo_01",
+  "revision_id": "rev_demo_01",
+  "revision_version": 1,
+  "result_version": 1,
+  "status": "LIMITED",
+  "terminal": true,
+  "projection": {
+    "id": "projection_demo_01",
+    "status": "LIMITED",
+    "mode": "FACTS_ONLY",
+    "official_reasons": [],
+    "official_reason_status": "UNAVAILABLE",
+    "risk_factors": [],
+    "facts": [
+      {
+        "field": "RevolvingUtilizationOfUnsecuredLines",
+        "value": 0.94
+      }
+    ],
+    "model_status": "UNAVAILABLE",
+    "model_version": null,
+    "applicability": null,
+    "summary": "Точная причина отказа неизвестна. По переданным данным использовано 94% кредитного лимита. Часть расчётов сейчас недоступна.",
+    "recommendations": [],
+    "capabilities": {
+      "risk_simulation": false,
+      "bank_decision_simulation": false
+    }
+  }
+}

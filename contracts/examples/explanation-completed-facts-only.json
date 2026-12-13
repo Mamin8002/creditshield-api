@@ -1,9 +1,13 @@
 {
   "id": "exp_demo_completed",
+  "decision_id": "dec_demo_01",
+  "revision_id": "rev_demo_01",
+  "revision_version": 1,
+  "result_version": 1,
   "status": "COMPLETED",
   "terminal": true,
   "projection": {
-    "id": "exp_demo_completed",
+    "id": "projection_demo_completed",
     "status": "COMPLETED",
     "mode": "FACTS_ONLY",
     "official_reasons": [],
@@ -16,7 +20,9 @@
       }
     ],
     "model_status": "UNAVAILABLE",
-    "summary": "Точная причина отказа неизвестна. По переданным данным использовано 94% кредитного лимита. Оценка модели сейчас недоступна.",
+    "model_version": null,
+    "applicability": null,
+    "summary": "Точная причина отказа неизвестна. По переданным данным использовано 94% кредитного лимита.",
     "recommendations": [],
     "capabilities": {
       "risk_simulation": false,

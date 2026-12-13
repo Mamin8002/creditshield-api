@@ -1,0 +1,42 @@
+{
+  "id": "exp_demo_01",
+  "decision_id": "dec_demo_01",
+  "revision_id": "rev_demo_01",
+  "revision_version": 1,
+  "result_version": 1,
+  "status": "COMPLETED",
+  "terminal": true,
+  "projection": {
+    "id": "projection_demo_01",
+    "status": "COMPLETED",
+    "mode": "FACTS_ONLY",
+    "official_reasons": [],
+    "official_reason_status": "UNAVAILABLE",
+    "risk_factors": [],
+    "facts": [
+      {
+        "field": "RevolvingUtilizationOfUnsecuredLines",
+        "value": 0.94
+      }
+    ],
+    "model_status": "UNAVAILABLE",
+    "model_version": null,
+    "applicability": null,
+    "summary": "Точная причина отказа неизвестна. По переданным данным использовано 94% кредитного лимита. Оценка модели сейчас недоступна.",
+    "recommendations": [],
+    "capabilities": {
+      "risk_simulation": false,
+      "bank_decision_simulation": false
+    }
+  },
+  "delivery": {
+    "delivery_id": "delivery_demo_01",
+    "delivery_token": "opaque-demo-token-that-is-not-a-secret-0123456789",
+    "revision_id": "rev_demo_01",
+    "result_version": 1,
+    "projection_id": "projection_demo_01",
+    "rule_version": "local-test-policy-v1",
+    "issued_at": "2026-12-10T09:34:00Z",
+    "expires_at": "2026-12-10T09:49:00Z"
+  }
+}

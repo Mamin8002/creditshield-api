@@ -1,6 +1,6 @@
 # План разработки CreditShield Core + API
 
-Статус: P0 (подготовка) завершён. P1 (контракты, архитектурная основа и CI) реализован и проверен локально; публикация текущего коммита и удалённый GitHub Actions run остаются завершающими действиями. P2 не начат. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
+Статус на 2026-12-13: P0 завершён; P1 архитектурная основа и расширенный API v1 design contract реализованы локально и проходят проверки. Проектные шаги 01–02 завершены; шаг 03 (проектирование API/контрактов) подготовлен к фиксации в Git и удалённой CI-проверке. Текущий локальный diff ещё не закоммичен; после commit/push требуется проверить GitHub Actions на точном SHA. Шаг 04 и P2 не начинались. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
 
 ## 1. Цель и конечный результат
 
@@ -64,12 +64,17 @@ P2, P3 и P5 можно развивать параллельно после ф�
 - Добавлены настройки окружения с валидацией PostgreSQL URL и pool-параметров; секреты представлены `SecretStr`. Базовый dev-пароль запрещён при `environment=production`.
 - Добавлены async PostgreSQL adapter, независимые liveness/readiness маршруты, унифицированные HTTP errors, request correlation и JSON logging с allowlist полей.
 - Добавлен статический версионированный OpenAPI design contract; в runtime включены только `/health/live` и `/health/ready`. Остальные `/v1/*` операции помечены `contract-only` и не выдаются за реализованные маршруты.
+- Контракт расширен для регистрации trusted decision context, десяти признаков, создания решения/неизменяемой revision, статусов explanation, доставки/usage, questions/dialogs, scenarios и review events. Добавлены `docs/api-contract.md`, `docs/integration.md`, синтетические examples и отдельные JSON Schema событий.
+- Для A01/R04 добавлены согласованные Pydantic/JSON Schema ограничения режимов `VERIFIED`/`INDEPENDENT`/`FACTS_ONLY` и нейтрального `LIMITED/mode=null`; GET имеет disjoint `oneOf` branches. R02 закреплён по operationId, scope, target, context_ref, replay priority и fingerprint normalization; V5-02 priority повторной квитанции закреплён в описании операции и тестах.
+- Зафиксированы HTTP machine codes, `API-Version`/`X-Request-ID`/`Location` headers, revision optimistic version, response source `intent_source`, JSON Schema events `explanation.ready` и `usage.recorded`. `contracts/canonicalization-v1.json` содержит reference vectors; полноценный raw-body canonicalizer и cross-language runtime не реализованы и остаются P2.5.
 - Добавлен отдельный worker-процесс с сигналами завершения и явным режимом standby (`work_consumption_enabled=false`). Очередь, leases, retries, fencing и outbox не имитируются и остаются P5.
 - Зафиксированы Python 3.12 и зависимости через `uv.lock`; добавлены Ruff, строгий mypy, pytest/Hypothesis, Dockerfile, Compose и GitHub Actions.
-- Локально пройдены `make ci` (16 unit + 31 contract tests), включая OpenAPI 3.1 validator и синтетические JSON-примеры против JSON Schema, а также `make test-e2e`: чистая сборка, PostgreSQL 17.12, API live/ready, worker standby, UID 10001, read-only API filesystem, реальный PostgreSQL integration test (1 passed) и graceful shutdown.
+- Локально пройдены `make ci` (16 unit + 55 contract tests), включая OpenAPI 3.1 validator и синтетические JSON-примеры против JSON Schema, а также `make test-e2e`: чистая сборка, PostgreSQL 17.12, API live/ready, worker standby, UID 10001, read-only API filesystem, реальный PostgreSQL integration test (1 passed) и graceful shutdown.
 - Удалённый GitHub Actions CI прошёл на опубликованном stage-2 SHA `43ec63316b3e3021b5002d17c0f457c8caeab6c9`: quality/unit/contracts, PostgreSQL integration и Docker Compose smoke — все три jobs `success` (run `49139731502`).
 
 Границы: доменные сущности/алгоритмы, `explain/simulate/verify`, миграции, tenant authentication/RLS, durable job processing, модель, Qwen, billing и сторонние сервисы не реализованы в P1.
+
+**Текущий API contract task:** локальная реализация и проверки завершены; pending — review полного diff, handoff update, commit/push, GitHub Actions на новом SHA. Успешные P1 runs `49139731502` (43ec...) и `49139963207` (5364...) не являются CI-доказательством ещё не опубликованного contract diff.
 
 ### P2 — Доменное ядро и модель доказательств
 

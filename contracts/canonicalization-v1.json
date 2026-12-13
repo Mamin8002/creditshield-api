@@ -1,0 +1,55 @@
+{
+  "contract": "creditshield.canonical-json.v1",
+  "purpose": "Cross-language reference vectors for V5-04; not evidence that the canonicalizer is implemented.",
+  "vectors": [
+    {
+      "name": "decimal-lexeme-equivalence",
+      "raw_number_lexemes": ["0.94", "0.940", "9.4e-1"],
+      "canonical_utf8": "0.94",
+      "canonical_bytes_hex": "302e3934",
+      "sha256": "119e73caef7730ccc4c080b14f716ece0b91fddf01b5b6bac2a57f54d3465157"
+    },
+    {
+      "name": "signed-zero-normalization",
+      "raw_number_lexemes": ["0", "-0", "0.0", "-0.000e+12"],
+      "canonical_utf8": "0",
+      "canonical_bytes_hex": "30",
+      "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+    },
+    {
+      "name": "escaped-control-character",
+      "raw_json_examples": ["\"\\u0001\""],
+      "canonical_utf8": "\"\\u0001\"",
+      "canonical_bytes_hex": "225c753030303122",
+      "sha256": "b81cfb0a6715e53b373345b49e8ad94eb55fd777519dc539373d0634973c186e"
+    },
+    {
+      "name": "unicode-composed-form-preserved",
+      "raw_json_examples": ["\"é\""],
+      "canonical_utf8": "\"é\"",
+      "canonical_bytes_hex": "22c3a922",
+      "sha256": "f2886017e9c7abacf804b54d64787dce2b611c9544ba21f3affdd126a6e50086"
+    },
+    {
+      "name": "unicode-decomposed-form-preserved",
+      "raw_json_examples": ["\"é\""],
+      "canonical_utf8": "\"é\"",
+      "canonical_bytes_hex": "2265cc8122",
+      "sha256": "3d68ce21f2899a475713cdbe7562ba9bdb6b1dfde8af1f221bdff4a0935b53b2"
+    },
+    {
+      "name": "object-keys-sorted-by-unicode-code-point",
+      "raw_json_examples": ["{\"b\":2,\"a\":1}"],
+      "canonical_utf8": "{\"a\":1,\"b\":2}",
+      "canonical_bytes_hex": "7b2261223a312c2262223a327d",
+      "sha256": "43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777"
+    }
+  ],
+  "rejected_inputs": [
+    {"kind": "duplicate-object-key", "raw_json": "{\"a\":1,\"a\":2}"},
+    {"kind": "unpaired-surrogate", "raw_json": "\"\\ud800\""},
+    {"kind": "non-finite-number", "raw_json": "{\"value\":NaN}"},
+    {"kind": "positive-infinity", "raw_json": "{\"value\":Infinity}"},
+    {"kind": "negative-infinity", "raw_json": "{\"value\":-Infinity}"}
+  ]
+}

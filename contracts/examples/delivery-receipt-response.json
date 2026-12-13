@@ -1,0 +1,8 @@
+{
+  "receipt_id": "receipt_demo_01",
+  "delivery_id": "delivery_demo_01",
+  "accepted_at": "2026-12-10T09:35:11Z",
+  "duplicate": false,
+  "metering_status": "DISABLED",
+  "usage_operation_id": null
+}

@@ -2,7 +2,111 @@
 
 Этот файл — оперативная передача между агентами. Новую запись добавляй сверху после каждой значимой операции; старые записи не удаляй и не переписывай, кроме явной пометки исправления.
 
-## Текущая передача — P1
+## Активная передача — проектный шаг 03 / API contract design
+
+- **Последнее обновление:** 2026-12-13 23:35 (+05:00).
+- **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`.
+- **Remote / branch:** `origin https://github.com/Mamin8002/creditshield-api.git`, `feat/creditshield-explanations`.
+- **Последний проверенный commit SHA до текущей работы:** `5364dea8b7f98c7bedcb03e1f5f99c2047759ee6`; local и origin совпадают. Текущий контрактный diff ещё не закоммичен.
+- **Текущий проектный этап:** 03 — проектирование API и контрактов; локальная реализация design contract и проверки завершены, ожидают commit/push и CI на новом SHA.
+- **Статус:** `IMPLEMENTED_LOCALLY / LOCAL_CHECKS_PASS / REMOTE_CI_PENDING`.
+- **Git identity:** `mamin8002 <mamin8002@yandex.ru>`; перед коммитом ещё раз проверить `git var GIT_AUTHOR_IDENT` и `git var GIT_COMMITTER_IDENT`.
+- **Remote state:** отдельной ветки `main` нет; feature branch остаётся default branch. Открытых PR нет. BLK-001 остаётся OPEN.
+
+### Последнее задание пользователя
+
+Восстановить состояние существующего проекта и продолжить незавершённое задание: «Приступай к реализации контрактов CreditShield API. Полностью изучи разделы технического задания, связанные с API, A01–A03, R01–R04 и соответствующими замечаниями аудитов. Спроектируй и зафиксируй REST API, OpenAPI 3, строгую схему десяти входных признаков, доверенный контекст банка, регистрацию решений и версионирование снимков». Последнее активное задание ограничено проектированием/фиксацией контрактов; не запускать реализацию Core, миграций, авторизации, durable queue, ML или Qwen.
+
+**Критерии завершения:** согласованный OpenAPI 3.1 design contract; строгие схемы/примеры; контекст и immutable revision; чёткие R02/idempotency/replay правила; GET status `oneOf`; receipt/usage/review/dialog/scenario/event contracts; положительные и отрицательные contract tests; обновлённая документация и воспроизводимые проверки. Runtime `/v1/*` остаётся `contract-only`.
+
+### Текущее состояние
+
+**Полностью подготовлено локально:**
+
+- REST/OpenAPI описывает `POST /v1/decision-contexts`, `POST /v1/decisions`, revisions, explanation enqueue/read, receipt, questions/dialog, scenarios, reviews, bank review events и health endpoints.
+- `DecisionFeatures` содержит ровно 10 исходных полей; only `MonthlyIncome` и `NumberOfDependents` nullable; strict numbers, nonnegative integer counts, extra fields/bool/non-finite values rejected.
+- Trusted context и metadata отделены от feature vector; tenant/organization не принимаются из тела запроса; context связан с subject/profile/operation/data hash.
+- Immutable revision contract фиксирует `previous_revision_id`, `expected_version`, новую revision, superseded old revision и fencing старого worker как будущий runtime invariant.
+- GET explanation использует взаимоисключающие ветви QUEUED/RUNNING, SUPERSEDED, FAILED, COMPLETED и LIMITED; `mode=null` допускается только для пустого neutral LIMITED без delivery.
+- R02 fingerprint/scope/order, receipt special ordering по audit v6, TTL semantics, R01 no implicit metering, outbox event schemas и A03 one decision / one usage operation описаны и проверяются контрактами.
+- Добавлены API/integration documentation, synthetic examples, canonicalization reference vectors и OpenAPI extensions for idempotency.
+
+**Частично / только проектно:**
+
+- Pydantic/OpenAPI validators и contract fixtures реализованы, но бизнес-операции `/v1/*` не зарегистрированы в runtime.
+- Canonicalization vectors и формулы документированы; полноценный raw-body canonicalizer и cross-language implementation/acceptance остаются P2.5.
+- Receipt, dialog, scenario, review, usage, outbox, permission revocation и revision fencing описаны; транзакционный runtime, миграции и integration flows не написаны.
+
+**Не реализовано (не выдавать за готовое):** migrations, tenant service auth/RLS, immutable persistence, data/evidence resolver, Core `explain/simulate/verify`, durable queue/leases/retries/fencing/outbox runtime, actual delivery/metering/review workflows, ML pipeline/model artefacts, Qwen3 runtime, KMS/production hardening.
+
+**Текущие файлы:** modified `BLOCKERS.md`, `CHANGELOG.md`, `DECISIONS.md`, `DEVELOPMENT_PLAN.md`, `HANDOFF.md`, `PROGRESS.md`, `README.md`, `contracts/openapi.json`, existing status/error examples, `docs/TECHNICAL_SPECIFICATION.md`, `docs/api-contract.md`, `scripts/generate_openapi.py`, `src/creditshield/api/errors.py`, `src/creditshield/api/schemas.py`, `tests/contracts/test_openapi_contract.py`; new `contracts/canonicalization-v1.json`, `contracts/events/*.schema.json`, synthetic decision/revision/receipt/dialog/question/review/scenario examples and `docs/integration.md`. `docs/production-readiness.md` не изменялся; baseline IDs/hash сохранены. Все перечисленные изменения пока незакоммичены.
+
+### Принятые решения
+
+- D-030: schema identifiers для data_hash и operation fingerprint закреплены (`creditshield.decision-features.v1`, `creditshield.decision-revision.v1`, `creditshield.rest.v1`); canonicalizer runtime остаётся P2.5.
+- D-031: HTTP machine codes, trace/X-Request-ID identity и dynamic Location header.
+- D-032: согласованность источников projection/mode, непустой FACTS_ONLY assertions и neutral `LIMITED/mode=null` проверяется Pydantic и OpenAPI schema.
+- D-033: `QuestionResponse.intent_source` разделяет `local_llm` и `template`, fallback не считается Qwen success.
+- D-034: operation fingerprint mapping по всем POST operationIds закрепляет target/context_ref/expected_dialog_version/semantic_params и исключения secrets.
+- D-035: `QuestionResponse.answer_status` согласован с `answer/available_topics`; `ScenarioResponse.status` согласован с `SCENARIO_UNSUPPORTED` code. Cross-field правила проверяются и Pydantic, и OpenAPI JSON Schema.
+- D-036: ограничения числового union в `AdditionalAmount.amount` задаются на каждой строгой числовой ветви, чтобы OpenAPI публиковал стандартный JSON Schema `minimum`, а не игнорируемое расширение `ge`.
+- Audit v6 01–07 остаётся в force; baseline реестра не менялся. Решения локальные и не означают внешнее согласование банка/платформы.
+
+### Результаты проверок
+
+| Команда / проверка | Результат |
+|---|---|
+| `uv run --frozen ruff format src tests scripts` | PASS, 29 файлов |
+| `uv run --frozen ruff check src tests scripts` | PASS |
+| `uv run --frozen mypy` | PASS, 18 source files |
+| `tests/unit` | PASS, 16 тестов |
+| `tests/contracts` | PASS, 55 тестов; OpenAPI 3.1, JSON Schema examples, Pydantic/schema parity, GET oneOf, R02 mapping, hash fixtures, question/scenario state parity |
+| `make ci` | PASS; Ruff, mypy, 16+55 tests, docs-check, worker lifecycle |
+| `uv run --frozen python scripts/generate_openapi.py --check` | PASS, generated contract current |
+| `git diff --check` | PASS |
+| AdditionalAmount JSON Schema regression | PASS; both integer/number branches publish `minimum: 0`; standard Draft 2020-12 validator rejects negative values |
+| `API_PORT=18080 POSTGRES_PORT=15432 make test-e2e` | PASS; clean images, PG healthy, API live/ready, worker standby, UID 10001, read-only FS, graceful stop |
+| PostgreSQL integration test внутри disposable Compose | PASS, `1 passed` на настоящем PostgreSQL 17.12 |
+| Registry/docs check | PASS, 65 immutable baseline + 12 SUP IDs, manifest `8872fc7479e0f6d4dfb2e427fe792f207595fa759573027e02db9e1087ab8c6c` |
+
+Последний удалённый CI относится **только** к предыдущему SHA `5364dea...`: run `49139963207`, все три jobs success ([GitHub Actions](https://github.com/Mamin8002/creditshield-api/actions/runs/49139963207)). Новый локальный diff удалённо ещё не проверялся.
+
+### Машинное обучение
+
+- Dataset archive `GiveMeSomeCredit.zip`, SHA-256 `e7fab05b971f058cbf73df3839bae2e16ae366de41c142c55064344c0b9ccac8`, совпадает с ТЗ; файл ignored, не распаковывался и не попадает в Git.
+- Обучение не запускалось; контрольных точек/модельных артефактов в проекте не найдено. Закрытые метки не использовались.
+- Qwen3 GGUF/llama.cpp отсутствуют; BLK-006 остаётся OPEN. Qwen не запускалась и метрики не получались.
+
+### Активные процессы и контейнеры
+
+- Пользовательский процесс `python scripts/explainer_server.py`, PID `5011`, был активен при последней проверке; не останавливать.
+- Пользовательские контейнеры `creditshield-api-explainer-1` и `creditshield-api-db-1` были healthy до/после disposable Compose smoke. Не останавливать и не удалять.
+- Финальный smoke использовал уникальный Compose project `creditshield-p1-smoke-kirill-258497`, ports 18080/15432; его контейнеры/network/volume удалены скриптом после успешного теста. Активных training/test jobs не обнаружено.
+- Проектных лог-файлов `.log`/`.out` не найдено.
+
+### Ошибки и ограничения
+
+- Повторный review выявил дефект OpenAPI: Pydantic ранее экспортировал `ge: 0` для `AdditionalAmount.amount`, что не является стандартным JSON Schema keyword. Исправление закреплено D-036 и регрессионным тестом; повторный `make ci` прошёл.
+
+- Локальный diff не закоммичен и не опубликован; GitHub Actions для него ещё не запускался.
+- `main` отсутствует (BLK-001); PR не создавать. BLK-002 RESOLVED: assistant ранее самостоятельно выполнил non-interactive push commit `5364dea`; credential file не читать и токен не выводить. BLK-003 CI pass на `5364` подтверждён.
+- Все `/v1/*` endpoints contract-only. Не тестировать их через runtime Swagger; DB migrations отсутствуют.
+- Нельзя присваивать ENGINEERING_READY/PILOT_READY/PRODUCTION_READY: обязательные registry criteria ещё NOT_TESTED/BLOCKED.
+
+### Следующее действие
+
+Просмотреть полный `git diff` и restricted-artifact scan, поправить только подтверждённые дефекты, повторить локальный CI/docs-check, затем `git add` только контрактные файлы и журналы, просмотреть `git diff --cached`, проверить авторство, создать commit и выполнить non-interactive `git push`. После push сверить remote SHA и все GitHub Actions jobs точного SHA. Критерий: exact local/remote SHA match, clean tree и 3 successful CI jobs. Не начинать шаг 04 или P2.
+
+### Оставшийся план
+
+1. Contract diff review / sensitive file scan / doc consistency (текущая операция).
+2. Commit + push этапа 03 в существующую ветку; проверить новый CI exact SHA.
+3. После этого остановиться на границе поручения; шаг 04 PostgreSQL/auth/isolation и P2/Core не начинать без нового явного задания.
+4. Внешние блокеры BLK-001, BLK-004–017 не считать снятыми.
+
+---
+
+## Архивная передача P1 — состояние на момент предыдущей передачи
 
 - **Дата:** 2026-12-13
 - **Этап:** P1 — архитектурная основа / API design contract / CI; P0 завершён, P2 не начат.
@@ -14,8 +118,8 @@
 - **Git identity:** author/committer `mamin8002 <mamin8002@yandex.ru>`; локально проверено через `git var`.
 - **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`); author/committer — требуемая identity.
 - **P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
-- **Текущий local/remote HEAD:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9`; `git fetch origin` подтвердил совпадение, рабочее дерево чистое после последнего push пользователя.
-- **Публикация:** оба P1 commits опубликованы пользователем; GitHub Actions run `49139731502` завершился `success` на точном HEAD.
+- **Local/remote HEAD на момент той передачи:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9`; впоследствии опубликованы дополнительные commits `43ec633...` и `5364dea...`.
+- **Публикация на тот момент:** GitHub Actions run `49139731502` завершился `success` на точном SHA `43ec633...`.
 
 ### P1 implementation
 

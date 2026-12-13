@@ -1,0 +1,9 @@
+{
+  "event_id": "bank-review-event-001",
+  "event_version": 1,
+  "expected_state_version": 2,
+  "occurred_at": "2026-12-10T10:00:00Z",
+  "event_type": "STATE_CHANGED",
+  "target_state": "IN_REVIEW",
+  "external_reference": "bank-review-case-01"
+}
