@@ -1,6 +1,6 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-13 (подготовительный комплект подготовлен; проверка и фиксация Git выполняются).
+Последнее обновление: 2026-12-13 (подготовительный комплект закоммичен; push заблокирован локальной Git-аутентификацией и отсутствующим base ref).
 
 ## Текущее состояние
 
@@ -55,15 +55,16 @@
 - Созданы все 8 обязательных документов, включая `HANDOFF.md`, и единый нормативный реестр.
 - В реестре зафиксировано 65 базовых ID и 12 дополнительных `SUP-*` проверок; автоматически проверены уникальность ID, базовый набор и SHA-256 manifest `8872fc7479e0f6d4dfb2e427fe792f207595fa759573027e02db9e1087ab8c6c`.
 - Сверена структура таблиц, баланс Markdown code fences и относительные локальные ссылки; добавлено явное описание A06 (банковские профили/правила, внешний adapter, shadow и rollback).
+- Создан commit `1014efd84581fd6871399c294b994ec9bcde93b6` (`docs: establish CreditShield specification and acceptance registry`) с author и committer `mamin8002 <mamin8002@yandex.ru>`.
+- После commit рабочее дерево было чистым; `GiveMeSomeCredit.zip` остался ignored и не попал в commit.
 
 ## Не выполнено / не подтверждено
 
-- Подготовительные документы staged; первый commit ещё не создан (обновить после commit).
-- Git push по локальному credential helper не проверен.
-- PR создать нельзя, пока у пустого remote нет базового ref `main`; прямой commit в `main` не выполнялся.
+- Локальный push не выполнен: `GIT_TERMINAL_PROMPT=0 git push -u origin feat/creditshield-explanations` вернул `fatal: could not read Username for 'https://github.com': terminal prompts disabled` (BLK-002).
+- PR создать нельзя: remote не содержит base ref `main` (BLK-001). Обычный Git push root feature commit технически возможен независимо от main, но сейчас заблокирован локальной аутентификацией (BLK-002). Прямой commit в `main` не выполнялся.
 - CI отсутствует в репозитории; GitHub workflow не запускался.
 - Код, API, БД, миграции, модель, Qwen, тесты и production не запускались и не оценивались.
 
 ## Следующее действие
 
-Выполнить финальную проверку staged diff и запрещённых файлов, создать первый содержательный commit в `feat/creditshield-explanations`, проверить push без обхода Git-правил, затем обновить этот журнал и `HANDOFF.md` результатом Git-операций.
+Следующее действие: владелец настраивает безопасную Git-аутентификацию `mamin8002` и создаёт базовый commit/ref `main` согласованным способом. После этого выполнить обычный push уже созданной `feat/creditshield-explanations`, сверить remote SHA и открыть один PR в `main`; не переписывать и не сливать историю.

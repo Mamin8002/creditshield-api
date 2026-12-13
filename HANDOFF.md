@@ -10,7 +10,7 @@
 - **Remote:** `origin https://github.com/Mamin8002/creditshield-api.git`
 - **Ветка:** `feat/creditshield-explanations`
 - **Git identity:** author/committer `mamin8002 <mamin8002@yandex.ru>` (локально проверено)
-- **HEAD:** unborn branch; первый commit ещё не создан на момент начала этой записи
+- **HEAD на момент записи:** `1014efd84581fd6871399c294b994ec9bcde93b6` (`docs: establish CreditShield specification and acceptance registry`); текущий HEAD после коммита обновлённых журналов определяется командой `git rev-parse HEAD`.
 - **Рабочее дерево до генерации документов:** только `GiveMeSomeCredit.zip` (должен оставаться ignored)
 
 ### Результаты
@@ -22,6 +22,9 @@
 5. Ключевые поправки аудита внесены в `DECISIONS.md`/`docs/TECHNICAL_SPECIFICATION.md`: граница доступа к закрытым меткам; порядок повторной квитанции; раздельные GET branches; исправленный E2E-11; непрерывность E2E-05/06; проверка времени с управляемыми часами; фиксированный минимальный реестр из 65 ID.
 6. Подготовлены все 8 запрошенных файлов и `.gitignore`; A06 расширен контрактом bank-model adapter и безопасным shadow mode.
 7. Автоматическая сверка: 77 уникальных ID (65 базовых + 12 SUP), все базовые ID на месте, baseline manifest hash совпадает; все 8 файлов существуют, code fences сбалансированы, относительные Markdown-ссылки разрешаются; таблицы acceptance имеют ожидаемую структуру.
+8. Создан root commit `1014efd84581fd6871399c294b994ec9bcde93b6`; author и committer проверены: `mamin8002 <mamin8002@yandex.ru>`. Сразу после commit рабочее дерево было чистым; исходный ZIP ignored.
+9. Push проверен обычной командой с запретом интерактивного запроса: `GIT_TERMINAL_PROMPT=0 git push -u origin feat/creditshield-explanations` → отказ до аутентификации (`could not read Username`). Никакие credentials не выводились и не изменялись. Обычный Git push root feature commit мог бы создать первую remote feature ref после подключения credentials; GitHub `create_branch` API требует существующий remote commit. Прямой commit в main не выполнялся.
+10. В `BLOCKERS.md` обновлён BLK-002 (BLOCKED) с точным результатом попытки push; BLK-001 оставлен открытым из-за отсутствующего base ref `main`.
 
 ### Важные ограничения
 
@@ -29,7 +32,8 @@
 - Не создавать компоненты интерфейсной команды, не включать коммерческий учёт по умолчанию, не считать локальный пример доказательством банковского согласования.
 - Не коммитить ZIP/CSV/GGUF/модельные артефакты/секреты/реальные данные.
 - Не создавать commit в `main`, не сливать PR, не делать release/deploy.
-- Если `main` по-прежнему отсутствует, создание PR невозможно без отдельного bootstrap-решения владельца; рабочую ветку сохранять отдельно.
+- Локальный push заблокирован до появления безопасного Git credential (BLK-002). Подключённый GitHub metadata подтверждает `push=true/admin=true`, но не заменяет локальный credential.
+- `main` отсутствует как ref; PR невозможен до bootstrap base ref владельцем (BLK-001). Публикация feature branch станет возможна обычным Git push после снятия BLK-002. Не создавать commit напрямую в `main` самостоятельно.
 
 ### Обязательные файлы подготовительного этапа
 
@@ -44,14 +48,12 @@
 
 ### Проверки, которые должен выполнить завершающий агент этого этапа
 
-1. Проверить наличие всех 8 файлов и соответствие их связей/ID.
-2. Сравнить реестр с эталонным набором A01–A10, R01–R16, V5-01–V5-12, E2E-01–E2E-11, SCN-01–SCN-16 (65 уникальных базовых ID).
-3. Проверить, что единственные нормативные формулировки acceptance находятся в `docs/production-readiness.md`; остальные документы ссылаются на ID.
-4. Выполнить `git diff --check`, Markdown sanity checks и полный просмотр diff/staged diff.
-5. Убедиться, что `GiveMeSomeCredit.zip` не попадает в `git status --short` как tracked/staged.
-6. Создать содержательный commit с author/committer `mamin8002 <mamin8002@yandex.ru>`.
-7. Проверить безопасный push в feature branch. Не обходить 2FA/права, не использовать токен в URL.
+1. Выполнено: 8 файлов на месте, 65 базовых ID + 12 SUP, все ID уникальны; manifest hash проверен.
+2. Выполнено: `git diff --cached --check`, Markdown sanity checks, локальные ссылки, таблицы и code fences.
+3. Выполнено: ZIP ignored и не добавлен в commit; staged diff просмотрен; forbidden file scan чист.
+4. Выполнено: commit создан с точным author/committer `mamin8002 <mamin8002@yandex.ru>`.
+5. Не выполнено: push — требуется локальный Git credential (BLK-002); PR — требуется base ref `main` (BLK-001). Feature branch можно отправить обычным Git push независимо от наличия `main`.
 
 ### Следующее конкретное действие
 
-Следующее действие: повторно stage обновлённые журналы, выполнить `git diff --cached --check` и проверить список staged files; создать первый содержательный commit в `feat/creditshield-explanations`; проверить `GIT_TERMINAL_PROMPT=0 git push -u origin feat/creditshield-explanations`. При отказе локальных credentials оставить commit локально и зафиксировать блокер. Если push проходит, сверить remote ref SHA. PR не создавать, пока у remote отсутствует base branch `main`.
+Следующее действие: после того как владелец обеспечит безопасную Git-аутентификацию `mamin8002`, выполнить `git push -u origin feat/creditshield-explanations` и сверить remote SHA с локальным HEAD. После bootstrap base ref `main` открыть один PR из опубликованной рабочей ветки и проверить CI. Не менять существующие commits и не выполнять merge/release/deploy.
