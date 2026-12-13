@@ -1,0 +1,224 @@
+# План разработки CreditShield Core + API
+
+Статус: план утверждён для подготовки; основная функциональность в текущем этапе не реализуется. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
+
+## 1. Цель и конечный результат
+
+Результат полной разработки — воспроизводимый путь от проверенного GiveMeSomeCredit ZIP до HTTP-ответа работающего API, включая обученную модель риска просрочки, локальный детерминированный Core, доказательное объяснение, PostgreSQL, worker, Qwen3 на CPU, интеграционные контракты, CI и восстановление. Синтетическая модель допустима только для быстрых тестов. Исследовательский профиль GMSC не разрешает выдавать его модельные факторы реальным заёмщикам.
+
+Внешние системы и пользовательские интерфейсы не строятся. Локальная поставка: API + PostgreSQL + отдельный worker; Qwen — отдельный внутренний процесс/опциональный compose profile. Redis, GPU, внешняя LLM, Kafka, Kubernetes и веб-платформа не являются условием базового локального запуска.
+
+## 2. Зависимости и критический путь
+
+```text
+P0 Repository/bootstrap + docs + acceptance registry
+  └── P1 Contracts + OpenAPI + CI baseline
+        ├── P2 Core domain/contracts/evidence (pure Python)
+        │     ├── P3 GMSC prepare/splits/model pipeline
+        │     │     └── P4 Model explainability/artifact lifecycle
+        │     └── P5 API persistence/auth/revisions/jobs
+        │           ├── P6 Projection/delivery/metering/reviews/scenarios
+        │           └── P7 Qwen/chat adapter and evaluation
+        └── P8 Security/observability/ops/restore hardening
+              └── P9 Full E2E, performance, acceptance evidence
+                    └── P10 Handover and readiness decisions
+```
+
+P2, P3 и P5 можно развивать параллельно после фиксации общих контрактов. Публикация модельных факторов требует P3+P4 и разрешения профиля; `INDEPENDENT` для банковского клиента дополнительно требует локальной независимой валидации. Полный E2E зависит от P1–P9. Production readiness зависит также от внешних владельцев и инфраструктуры.
+
+## 3. Этапы и контрольные выходы
+
+### P0 — Подготовка репозитория и согласованной спецификации (текущий этап)
+
+Выходы: `AGENTS.md`, `DEVELOPMENT_PLAN.md`, `PROGRESS.md`, `DECISIONS.md`, `BLOCKERS.md`, `HANDOFF.md`, `docs/TECHNICAL_SPECIFICATION.md`, `docs/production-readiness.md`, безопасный `.gitignore`.
+
+Задачи:
+
+- P0.1 — зафиксировать полные версии источников, их SHA и границы аудита.
+- P0.2 — проверить локальный каталог, remote, ветви, историю, идентичность Git и доступ GitHub.
+- P0.3 — инвентаризировать код, API, БД, миграции, тесты, CI и документацию; не предполагать существование отсутствующих компонентов.
+- P0.4 — согласовать уточнения аудита 01–07 и перенести нормативные критерии в единый реестр.
+- P0.5 — подготовить handoff и зафиксировать начальный baseline.
+
+Контроль P0: все требуемые файлы существуют; нет противоречий в правилах аудита; 65 базовых ID присутствуют ровно по одному; архив не попадает в Git; staged diff просмотрен; локальный автор/коммитер правильные. P0 не даёт статуса ENGINEERING_READY.
+
+### P1 — Базовые контракты, схема API и CI
+
+Зависимость: P0. Выходы: версионированный OpenAPI, JSON examples, типизированные error schemas, contract tests, CI skeleton, локальные команды, границы импорта. Сначала маршруты и состояния A01–A03/R01–R04/V5-03/V5-04 согласуются с приложением и независимым интегратором.
+
+Малые задачи:
+
+- P1.1 — описать существующие маршруты и несовместимости; в текущей пустой базе начать с контрактов §4 ТЗ без дублирующих endpoint.
+- P1.2 — закрепить request schema с 10 точными именами полей, nullable, numeric constraints и `additionalProperties: false`.
+- P1.3 — описать Decision Context, trusted metadata, revision и idempotency headers.
+- P1.4 — описать GET envelope через непересекающийся `oneOf`; проверить целые JSON-конверты.
+- P1.5 — определить machine error codes/HTTP status/Retry-After и безопасное сокрытие чужих объектов.
+- P1.6 — добавить локальные contract lint/schema tests и GitHub Actions с минимальными permissions.
+- P1.7 — закрепить команды `make ci`, `make test-contract`, `make test-core`, `make test-postgres`, `make test-e2e` (допускаются документированные аналоги).
+
+Критерии: OpenAPI валиден; примеры проходят schema validation; позитивные/негативные ветви проверены; CI выполняется на чистом окружении с реальным PostgreSQL для интеграционных тестов.
+
+### P2 — Доменное ядро и модель доказательств
+
+Зависимость: P1. Выход: чистая библиотека `domain/core/application` контрактов, не импортирующая FastAPI/ORM в ядро.
+
+Малые задачи:
+
+- P2.1 — типы snapshot, feature definitions, policy/catalog versions, evidence provenance и projection.
+- P2.2 — строгая проверка 10 признаков, профиля единиц, null и диапазонов.
+- P2.3 — чистые функции `explain(snapshot, policy, catalog)`, `simulate(snapshot, changes, policy)`, `verify(result, evidence, policy)`.
+- P2.4 — раздельные сущности fact / CreditShield risk factor / official bank reason.
+- P2.5 — детерминированная канонизация/хеширование по V5-04 и эталонные векторы Python/server-JS.
+- P2.6 — evidence resolver, disclosure policy, neutral fallback и групповые ограничения выдачи.
+- P2.7 — property-based tests инвариантов, проверка границ импортов и повторяемости без системных часов.
+
+Критерии: фиксированные inputs/resources дают одинаковый результат; ядро без HTTP, ORM, БД, системного времени и LLM; неподтверждённое утверждение не попадает в projection.
+
+### P3 — Подготовка данных и воспроизводимый GMSC pipeline
+
+Зависимость: P1/P2 и BLK-004/005 для полного обучающего прогона. До снятия блокеров допустимы только синтетические и заранее разрешённые открытые данные. Архив ZIP не отправлять внешним сервисам.
+
+Малые задачи:
+
+- P3.1 — реализовать безопасный CLI с явным `--zip`/`GMSC_ZIP`, лимитами архива и allowlist файлов.
+- P3.2 — сверить ZIP SHA, метрики состава, 150 000/101 503 строк, классы, пропуски и дубликаты.
+- P3.3 — интерпретировать Data Dictionary; исключить индекс, `SeriousDlqin2yrs` и метаданные из признаков.
+- P3.4 — обнаружить совместные повторы и создать grouped stratified split 70/15/15 с фиксированным seed, manifest и hashes.
+- P3.5 — отделить trusted preparation от training/CI и independent evaluation согласно V5-09.
+- P3.6 — анализировать пропуски, `96/98`, экстремальные значения, DebtRatio при null/zero income и абляции age/dependents.
+- P3.7 — провести five-fold grouped stratified CV; fit всех трансформаций только внутри train fold.
+- P3.8 — сравнить baseline, Logistic Regression, CatBoost, LightGBM, XGBoost, EBM на одинаковых split и budget.
+- P3.9 — выбрать модель до открытия final set; оценить калибровку и финальные метрики/CI по протоколу R07.
+- P3.10 — выпустить aggregate data report и model experiment registry без строк клиентов.
+
+Критерии: воспроизводимость хешей/разбиения; final labels отсутствуют в training/working CI; нет fit на `cs-test.csv`; положительные метки и индекс исключены из feature matrix; полный model run отдельно привязан к commit/data SHA.
+
+### P4 — Объяснимость и жизненный цикл артефактов
+
+Зависимость: P2/P3.
+
+Малые задачи:
+
+- P4.1 — для линейной модели точное разложение предиктора; для деревьев TreeSHAP; для EBM — собственные члены.
+- P4.2 — проверить `base + contributions ≈ raw model output`; не приписывать аддитивность после нелинейной калибровки.
+- P4.3 — группировать экономические понятия без повторного учёта компонентов/interactions.
+- P4.4 — устойчивость знака/top groups, подавление нестабильных факторов и максимум 3 положительных группы.
+- P4.5 — версионированный комплект preprocess/model/calibrator/explainer/reference/profile/manifest.
+- P4.6 — подпись/доверенный manifest, smoke, атомарное переключение, rollback и закрепление версии за job.
+- P4.7 — отзыв артефакта, запрет модельной публикации, тест гонки с перезапуском worker и чистка Qwen memory/cache по V5-06.
+- P4.8 — реестр доверенных версий, банковские rules/profile compatibility, контракт внешнего bank-model adapter и безопасный shadow mode по A06.
+
+Критерии: вклад математически согласован; прогноз/вклад/калибровка проверены по разным шкалам; повреждённый или отозванный artifact не может быть выдан.
+
+### P5 — API, tenant isolation и надёжные задания
+
+Зависимость: P1/P2. Существующий контракт и потребители должны быть обследованы до миграций.
+
+Малые задачи:
+
+- P5.1 — service credentials, permissions, rotation/revocation и tenant context.
+- P5.2 — PostgreSQL schema, composite keys, RLS policy, runtime/migration/worker roles.
+- P5.3 — Alembic migrations; проверка с нуля и upgrade предыдущей схемы.
+- P5.4 — `POST /v1/decision-contexts`, `POST /v1/decisions`, trusted metadata и immutable snapshots.
+- P5.5 — scoped idempotency, exact decimal canonicalization, fingerprints и бизнес-уникальность.
+- P5.6 — revisions/optimistic version; atomic supersede; late worker fencing.
+- P5.7 — persistent PostgreSQL queue/worker lease, retry budget, recovery, transactional outbox.
+- P5.8 — API/worker lifecycle, request IDs, health live/ready и R10.
+- P5.9 — integration tests на PostgreSQL и конкурентные гонки.
+
+Критерии: один принятый запрос на точный повтор; 409 при конфликтующем отпечатке; разные банки не видят объекты друг друга; старый worker не пишет в новую revision; запись бизнес-состояния и outbox атомарна.
+
+### P6 — Проекции, сценарии, доставка/учёт и рассмотрение
+
+Зависимость: P1/P2/P5 и для реальной банковской выдачи — внешние решения BLK-007–010.
+
+Малые задачи:
+
+- P6.1 — R04 disclosure projection и read-time policy filtering, включая старые истории.
+- P6.2 — FACTS_ONLY/INDEPENDENT/VERIFIED и LIMITED/COMPLETED без раскрытия внутренних кодов.
+- P6.3 — сценарии только для разрешённых изменяемых полей; полный повтор pipeline; unsupported при зависимых/неизвестных данных.
+- P6.4 — delivery envelope/token, token hash, issuance, TTL и запрет утечки в клиент/логи/кеш.
+- P6.5 — квитанция CLIENT_DISPLAYED с конфликтным приоритетом R02/V5-02 и граничным временем.
+- P6.6 — metering gate V5-01, stable operation ID, transactional outbox, test receiver и reconciliation.
+- P6.7 — appeal/review lifecycle, event identity, sequence reconciliation и R12/V5-07.
+- P6.8 — отзыв permissions/artifact и безопасная повторная проекция.
+
+Критерии: GET — read-only; учёт только после разрешённой квитанции/локальной политики; повтор не создаёт вторую единицу; пустая projection не имеет delivery; конфликт статусов обращений приостанавливает переходы до сверки.
+
+### P7 — Qwen3 диалоговый адаптер
+
+Зависимость: P1/P2/P5/P6. Реальная модель дополнительно зависит от BLK-006/013.
+
+Малые задачи:
+
+- P7.1 — локальный `llama-server` CPU-only с закреплённой ревизией GGUF, SHA, лицензией и сборкой.
+- P7.2 — ограничить память отдельной cgroup: цель 2.0 GB, верхний предел 2.5 GB для сервиса inference.
+- P7.3 — закрепить контекст 2048, response 256, temperature 0.3, 4 CPU threads, 1 inference slot, GPU offload 0, `enable_thinking=false`.
+- P7.4 — JSON intent plan с закрытой схемой: intent, allowed fact refs, catalog fragment IDs, clarification; zero arbitrary prose/tools.
+- P7.5 — проверка семантической совместимости ссылок в Core; финальный текст только шаблонный renderer.
+- P7.6 — conversation store/version/idempotency/TTL, token-budget и policy refresh на каждом запросе.
+- P7.7 — безопасный fallback, `intent_source=local_llm|template`, отсутствие блокировки базового объяснения при сбое LLM.
+- P7.8 — не менее 500 русскоязычных диалогов, frozen split и evaluation R09/V5-08.
+- P7.9 — benchmark 100 сообщений, конкурентность, cold/warm memory peak, latency и доля template fallback.
+
+Критерии: тестовый двойник в CI не выдаётся за настоящий GGUF; модель не может иметь DB/tools; неподходящие fact refs отклоняются; текст рендерится из разрешённого каталога.
+
+### P8 — Безопасность, наблюдаемость, надёжность и поставка
+
+Зависимость: P5/P6; параллельно P7.
+
+Малые задачи:
+
+- P8.1 — structured JSON logging, Prometheus metrics, OpenTelemetry traces; исключить анкеты, secrets и message text.
+- P8.2 — request/response sizes, rate limits, timeouts, fairness/quota policies и bounded retries.
+- P8.3 — retention/deletion policy, audit append-only, fail-closed при недоступности audit.
+- P8.4 — SBOM, locked dependencies/image digests, secret/dependency/image scanners, provenance/signature policy.
+- P8.5 — backup/restore runbook, quarantine marker вне backup, independent deletion/revocation/metering journal.
+- P8.6 — restore test: сверка до readiness/outbox; карантин после рестарта сохраняется.
+- P8.7 — threat model, tenant isolation review, license/legal evidence.
+
+Критерии: потеря обязательного audit блокирует выдачу; unknown quarantine state закрывает readiness; high/critical supply findings блокируют release при отсутствии действующего исключения.
+
+### P9 — Контрактные, E2E, нагрузочные и независимые проверки
+
+Зависимость: P1–P8. Выполнять на чистом окружении и точном последнем SHA.
+
+Малые задачи:
+
+- P9.1 — все 65 базовых ID реестра присутствуют и уникальны; completeness mutation test.
+- P9.2 — все 16 исходных сценариев и E2E-01..11.
+- P9.3 — E2E-05/06 непрерывны для одного решения; E2E-11 изолирован от отчёта, который он проверяет.
+- P9.4 — контрактные позитивные и негативные проверки каждой ветви статуса/квитанции/повторов.
+- P9.5 — synthetic CI для core/API/model adapter; protected real-dataset job; true GGUF evaluation job.
+- P9.6 — нагрузочные профили 100k/500k/1m/5m monthly с явными RPS и распределением chat; measure accepted vs completed.
+- P9.7 — API receive p95 200ms, structured explanation p95 500ms, Qwen p95/p99 5s/10s — как предварительные цели после согласования, не SLA.
+- P9.8 — measured cgroup RAM/no-swap, p50/p95/p99, queue and fallback proportions.
+- P9.9 — CI artifact: run ID, tested SHA, source/model/config hashes, evidence refs, statuses and residual risks.
+
+Критерии: не допускается PASS без доказательства; skipped/duplicate/wrong profile/wrong SHA/missing artifact блокируют итог; отчёт E2E-11 тестируется только на отдельной копии.
+
+### P10 — Передача и независимые статусы готовности
+
+Зависимость: P9 и внешние согласования.
+
+- P10.1 — `docs/model-card.md`, data-quality report, experiment registry и verified model manifest.
+- P10.2 — integration pack: OpenAPI, JSON, curl, Postman, Python и server-JS examples, synthetic fixtures.
+- P10.3 — architecture/evidence/operations/security/retention/disaster-recovery/runbooks.
+- P10.4 — сверка владельцев открытых решений; список исключённых возможностей по профилям.
+- P10.5 — отдельные conclusions ENGINEERING_READY, PILOT_READY, PRODUCTION_READY с evidence.
+- P10.6 — полный handoff, чистый `git status`, commit/PR/CI record; без merge/release/deploy.
+
+## 4. Правила декомпозиции
+
+Каждая будущая задача должна быть достаточно малой, чтобы её можно было проверить независимо. Карточка задачи обязана содержать: ID плана, привязанные acceptance IDs, предпосылки, изменяемые файлы/слои, тест до/после, риск совместимости, команду проверки, ожидаемый артефакт и конкретный handoff. Один коммит должен представлять один осмысленный проверенный результат, не обязательно одну карточку.
+
+Не объединять в один шаг: обучение и независимую оценку; получение delivery token и client projection; решение банка и model prediction; revision и explanation version; состояние review и кредитное решение; подтверждение доставки и коммерческое списание; внутренний REVIEW_REQUIRED и публичный статус.
+
+## 5. Выходные условия по готовности
+
+- **Подготовительный этап:** документация согласована и зафиксирована. Это не ENGINEERING_READY.
+- **ENGINEERING_READY:** полный локальный ZIP → prepared datasets → обученная модель → проверенные вклады → HTTP с PostgreSQL/worker + настоящий GGUF и memory test + migrations/tenant/contract/E2E/restore и CI на точном SHA. Если нет ZIP, отдельно можно проверять FACTS_ONLY, но полное инженерное заключение запрещено.
+- **PILOT_READY:** конкретный банк и profile, согласованные semantics/disclosure/receipt/accounting, локальная независимая validation, совместный путь или явно выключенный commercial accounting; недоступные режимы перечислены отдельно.
+- **PRODUCTION_READY:** production trust roots, external ownership approvals, legal review, target infrastructure/restore evidence, operational SLO measurements and independent sign-off.
+
+Ни один из этих статусов не присваивается по документам, которые только описывают желаемое состояние.
