@@ -58,6 +58,7 @@
 - В `AGENTS.md` закреплены конкретные инструменты Python-тестирования (`pytest`, `Hypothesis`) и точная команда отправки feature-ветки (`git push -u origin <work-branch>`).
 - Создан commit `1014efd84581fd6871399c294b994ec9bcde93b6` (`docs: establish CreditShield specification and acceptance registry`) с author и committer `mamin8002 <mamin8002@yandex.ru>`.
 - Создан commit `34916a87f3ef1cb77d59c0a16bda0aae51d45c9c` (`docs: record Git bootstrap and push blockers`) с обновлёнными `BLOCKERS.md`, `PROGRESS.md` и `HANDOFF.md`.
+- Создан commit `4c3fc689cfaa81e7df6b052e55108226d7df6eb2` (`docs: clarify mandatory agent workflow`); после него рабочее дерево чистое.
 - После commit рабочее дерево было чистым; `GiveMeSomeCredit.zip` остался ignored и не попал в commit.
 
 ## Не выполнено / не подтверждено

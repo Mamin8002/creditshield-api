@@ -10,7 +10,7 @@
 - **Remote:** `origin https://github.com/Mamin8002/creditshield-api.git`
 - **Ветка:** `feat/creditshield-explanations`
 - **Git identity:** author/committer `mamin8002 <mamin8002@yandex.ru>` (локально проверено)
-- **HEAD на момент подготовки текущей записи:** `34916a87f3ef1cb77d59c0a16bda0aae51d45c9c` (`docs: record Git bootstrap and push blockers`); commit с этой редакцией HANDOFF будет следующим, его точный SHA после фиксации определяется командой `git rev-parse HEAD`.
+- **HEAD на момент подготовки финальной записи:** `4c3fc689cfaa81e7df6b052e55108226d7df6eb2` (`docs: clarify mandatory agent workflow`); commit с этой редакцией HANDOFF будет следующим, его точный SHA после фиксации определяется командой `git rev-parse HEAD`.
 - **Рабочее дерево до генерации документов:** только `GiveMeSomeCredit.zip` (должен оставаться ignored)
 
 ### Результаты
@@ -27,6 +27,8 @@
 10. В `BLOCKERS.md` обновлён BLK-002 (BLOCKED) с точным результатом попытки push; BLK-001 оставлен открытым из-за отсутствующего base ref `main`.
 11. `AGENTS.md` уточнён: Python-тесты выполняются через `pytest`/`Hypothesis` (или документированную замену), публикация рабочей ветки — `git push -u origin <work-branch>` после безопасной проверки credentials.
 12. Второй локальный commit зафиксирован как `34916a87f3ef1cb77d59c0a16bda0aae51d45c9c`; в нём отражён фактический отказ локального push и разделены блокеры публикации ветки и открытия PR.
+13. Третий commit `4c3fc689cfaa81e7df6b052e55108226d7df6eb2` зафиксировал конкретные команды `pytest`/`Hypothesis` и `git push -u origin <work-branch>` в `AGENTS.md`.
+14. Финальная автоматическая проверка прошла: 8 обязательных файлов, 65 базовых + 12 SUP ID (77 уникальных), manifest hash, колонки реестра, Markdown fences/links, AGENTS rules и 17 blocker IDs. Restricted-artifact scan чистый; рабочее дерево после commit чистое; origin не имеет refs.
 
 ### Важные ограничения
 
@@ -58,4 +60,4 @@
 
 ### Следующее конкретное действие
 
-Следующее действие: после фиксации этой редакции проверить `git status --short --branch`, `git rev-parse HEAD`, `git log -2` и локальные author/committer. После того как владелец обеспечит безопасную Git-аутентификацию `mamin8002`, выполнить `git push -u origin feat/creditshield-explanations` и сверить remote SHA с локальным HEAD. После bootstrap base ref `main` открыть один PR из опубликованной рабочей ветки и проверить CI. Не менять существующие commits и не выполнять merge/release/deploy.
+Следующее действие: после фиксации этой редакции убедиться, что `git status --short --branch` чистый, получить актуальный SHA через `git rev-parse HEAD` и проверить последние commits/author/committer. Когда владелец подключит безопасные Git credentials `mamin8002`, выполнить `git push -u origin feat/creditshield-explanations` и сверить remote SHA с локальным HEAD. После bootstrap base ref `main` открыть один PR из опубликованной рабочей ветки и проверить CI. Не переписывать существующие commits, не выполнять merge/release/deploy.
