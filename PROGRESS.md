@@ -55,7 +55,9 @@
 - Созданы все 8 обязательных документов, включая `HANDOFF.md`, и единый нормативный реестр.
 - В реестре зафиксировано 65 базовых ID и 12 дополнительных `SUP-*` проверок; автоматически проверены уникальность ID, базовый набор и SHA-256 manifest `8872fc7479e0f6d4dfb2e427fe792f207595fa759573027e02db9e1087ab8c6c`.
 - Сверена структура таблиц, баланс Markdown code fences и относительные локальные ссылки; добавлено явное описание A06 (банковские профили/правила, внешний adapter, shadow и rollback).
+- В `AGENTS.md` закреплены конкретные инструменты Python-тестирования (`pytest`, `Hypothesis`) и точная команда отправки feature-ветки (`git push -u origin <work-branch>`).
 - Создан commit `1014efd84581fd6871399c294b994ec9bcde93b6` (`docs: establish CreditShield specification and acceptance registry`) с author и committer `mamin8002 <mamin8002@yandex.ru>`.
+- Создан commit `34916a87f3ef1cb77d59c0a16bda0aae51d45c9c` (`docs: record Git bootstrap and push blockers`) с обновлёнными `BLOCKERS.md`, `PROGRESS.md` и `HANDOFF.md`.
 - После commit рабочее дерево было чистым; `GiveMeSomeCredit.zip` остался ignored и не попал в commit.
 
 ## Не выполнено / не подтверждено

@@ -10,7 +10,7 @@
 - **Remote:** `origin https://github.com/Mamin8002/creditshield-api.git`
 - **Ветка:** `feat/creditshield-explanations`
 - **Git identity:** author/committer `mamin8002 <mamin8002@yandex.ru>` (локально проверено)
-- **HEAD на момент записи:** `1014efd84581fd6871399c294b994ec9bcde93b6` (`docs: establish CreditShield specification and acceptance registry`); текущий HEAD после коммита обновлённых журналов определяется командой `git rev-parse HEAD`.
+- **HEAD на момент подготовки текущей записи:** `34916a87f3ef1cb77d59c0a16bda0aae51d45c9c` (`docs: record Git bootstrap and push blockers`); commit с этой редакцией HANDOFF будет следующим, его точный SHA после фиксации определяется командой `git rev-parse HEAD`.
 - **Рабочее дерево до генерации документов:** только `GiveMeSomeCredit.zip` (должен оставаться ignored)
 
 ### Результаты
@@ -25,6 +25,8 @@
 8. Создан root commit `1014efd84581fd6871399c294b994ec9bcde93b6`; author и committer проверены: `mamin8002 <mamin8002@yandex.ru>`. Сразу после commit рабочее дерево было чистым; исходный ZIP ignored.
 9. Push проверен обычной командой с запретом интерактивного запроса: `GIT_TERMINAL_PROMPT=0 git push -u origin feat/creditshield-explanations` → отказ до аутентификации (`could not read Username`). Никакие credentials не выводились и не изменялись. Обычный Git push root feature commit мог бы создать первую remote feature ref после подключения credentials; GitHub `create_branch` API требует существующий remote commit. Прямой commit в main не выполнялся.
 10. В `BLOCKERS.md` обновлён BLK-002 (BLOCKED) с точным результатом попытки push; BLK-001 оставлен открытым из-за отсутствующего base ref `main`.
+11. `AGENTS.md` уточнён: Python-тесты выполняются через `pytest`/`Hypothesis` (или документированную замену), публикация рабочей ветки — `git push -u origin <work-branch>` после безопасной проверки credentials.
+12. Второй локальный commit зафиксирован как `34916a87f3ef1cb77d59c0a16bda0aae51d45c9c`; в нём отражён фактический отказ локального push и разделены блокеры публикации ветки и открытия PR.
 
 ### Важные ограничения
 
@@ -56,4 +58,4 @@
 
 ### Следующее конкретное действие
 
-Следующее действие: после того как владелец обеспечит безопасную Git-аутентификацию `mamin8002`, выполнить `git push -u origin feat/creditshield-explanations` и сверить remote SHA с локальным HEAD. После bootstrap base ref `main` открыть один PR из опубликованной рабочей ветки и проверить CI. Не менять существующие commits и не выполнять merge/release/deploy.
+Следующее действие: после фиксации этой редакции проверить `git status --short --branch`, `git rev-parse HEAD`, `git log -2` и локальные author/committer. После того как владелец обеспечит безопасную Git-аутентификацию `mamin8002`, выполнить `git push -u origin feat/creditshield-explanations` и сверить remote SHA с локальным HEAD. После bootstrap base ref `main` открыть один PR из опубликованной рабочей ветки и проверить CI. Не менять существующие commits и не выполнять merge/release/deploy.
