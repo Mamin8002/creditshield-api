@@ -4,13 +4,13 @@
 
 ## Активная передача — проектный шаг 03 / API contract design
 
-- **Последнее обновление:** 2026-12-13 23:35 (+05:00).
+- **Последнее обновление:** 2026-12-13 23:37 (+05:00).
 - **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`.
 - **Remote / branch:** `origin https://github.com/Mamin8002/creditshield-api.git`, `feat/creditshield-explanations`.
-- **Последний проверенный commit SHA до текущей работы:** `5364dea8b7f98c7bedcb03e1f5f99c2047759ee6`; local и origin совпадают. Текущий контрактный diff ещё не закоммичен.
-- **Текущий проектный этап:** 03 — проектирование API и контрактов; локальная реализация design contract и проверки завершены, ожидают commit/push и CI на новом SHA.
-- **Статус:** `IMPLEMENTED_LOCALLY / LOCAL_CHECKS_PASS / REMOTE_CI_PENDING`.
-- **Git identity:** `mamin8002 <mamin8002@yandex.ru>`; перед коммитом ещё раз проверить `git var GIT_AUTHOR_IDENT` и `git var GIT_COMMITTER_IDENT`.
+- **Последний проверенный commit до текущей работы:** `5364dea8b7f98c7bedcb03e1f5f99c2047759ee6`. Контрактный пакет закоммичен: `492af7c39ac6b4e5b48a39368a9fede8e1d3f81e` (`feat: define CreditShield API v1 contracts`) и отправлен в origin; local/upstream/remote SHA совпадают.
+- **Текущий проектный этап:** 03 — проектирование API и контрактов; design contract закоммичен и опубликован, CI нового SHA выполняется.
+- **Статус:** `COMMITTED_PUSHED / LOCAL_CHECKS_PASS / REMOTE_CI_RUNNING`.
+- **Git identity:** `mamin8002 <mamin8002@yandex.ru>`; author и committer проверены перед коммитом.
 - **Remote state:** отдельной ветки `main` нет; feature branch остаётся default branch. Открытых PR нет. BLK-001 остаётся OPEN.
 
 ### Последнее задание пользователя
@@ -39,7 +39,7 @@
 
 **Не реализовано (не выдавать за готовое):** migrations, tenant service auth/RLS, immutable persistence, data/evidence resolver, Core `explain/simulate/verify`, durable queue/leases/retries/fencing/outbox runtime, actual delivery/metering/review workflows, ML pipeline/model artefacts, Qwen3 runtime, KMS/production hardening.
 
-**Текущие файлы:** modified `BLOCKERS.md`, `CHANGELOG.md`, `DECISIONS.md`, `DEVELOPMENT_PLAN.md`, `HANDOFF.md`, `PROGRESS.md`, `README.md`, `contracts/openapi.json`, existing status/error examples, `docs/TECHNICAL_SPECIFICATION.md`, `docs/api-contract.md`, `scripts/generate_openapi.py`, `src/creditshield/api/errors.py`, `src/creditshield/api/schemas.py`, `tests/contracts/test_openapi_contract.py`; new `contracts/canonicalization-v1.json`, `contracts/events/*.schema.json`, synthetic decision/revision/receipt/dialog/question/review/scenario examples and `docs/integration.md`. `docs/production-readiness.md` не изменялся; baseline IDs/hash сохранены. Все перечисленные изменения пока незакоммичены.
+**Изменённые и закоммиченные файлы:** 49 файлов в commit `492af7c`: API schemas/OpenAPI generator/generated contract, 29 synthetic examples, canonicalization vectors, two event schemas, API/integration docs, contract tests и журналы. `docs/production-readiness.md` не изменялся; baseline IDs/hash сохранены. После push рабочее дерево чистое.
 
 ### Принятые решения
 
@@ -69,7 +69,7 @@
 | PostgreSQL integration test внутри disposable Compose | PASS, `1 passed` на настоящем PostgreSQL 17.12 |
 | Registry/docs check | PASS, 65 immutable baseline + 12 SUP IDs, manifest `8872fc7479e0f6d4dfb2e427fe792f207595fa759573027e02db9e1087ab8c6c` |
 
-Последний удалённый CI относится **только** к предыдущему SHA `5364dea...`: run `49139963207`, все три jobs success ([GitHub Actions](https://github.com/Mamin8002/creditshield-api/actions/runs/49139963207)). Новый локальный diff удалённо ещё не проверялся.
+Последний завершённый удалённый CI до этапа 03 относится к SHA `5364dea...`: run `49139963207`, все три jobs success ([GitHub Actions](https://github.com/Mamin8002/creditshield-api/actions/runs/49139963207)). Для нового SHA `492af7c` запущен run `49147914323`: quality job success; PostgreSQL и Compose jobs ещё выполняются ([GitHub Actions](https://github.com/Mamin8002/creditshield-api/actions/runs/49147914323)).
 
 ### Машинное обучение
 
@@ -88,14 +88,14 @@
 
 - Повторный review выявил дефект OpenAPI: Pydantic ранее экспортировал `ge: 0` для `AdditionalAmount.amount`, что не является стандартным JSON Schema keyword. Исправление закреплено D-036 и регрессионным тестом; повторный `make ci` прошёл.
 
-- Локальный diff не закоммичен и не опубликован; GitHub Actions для него ещё не запускался.
+- Commit `492af7c` опубликован; run `49147914323` ещё не завершился на момент обновления handoff.
 - `main` отсутствует (BLK-001); PR не создавать. BLK-002 RESOLVED: assistant ранее самостоятельно выполнил non-interactive push commit `5364dea`; credential file не читать и токен не выводить. BLK-003 CI pass на `5364` подтверждён.
 - Все `/v1/*` endpoints contract-only. Не тестировать их через runtime Swagger; DB migrations отсутствуют.
 - Нельзя присваивать ENGINEERING_READY/PILOT_READY/PRODUCTION_READY: обязательные registry criteria ещё NOT_TESTED/BLOCKED.
 
 ### Следующее действие
 
-Просмотреть полный `git diff` и restricted-artifact scan, поправить только подтверждённые дефекты, повторить локальный CI/docs-check, затем `git add` только контрактные файлы и журналы, просмотреть `git diff --cached`, проверить авторство, создать commit и выполнить non-interactive `git push`. После push сверить remote SHA и все GitHub Actions jobs точного SHA. Критерий: exact local/remote SHA match, clean tree и 3 successful CI jobs. Не начинать шаг 04 или P2.
+Проверить завершение GitHub Actions run `49147914323` для точного SHA `492af7c39ac6b4e5b48a39368a9fede8e1d3f81e`. Если все три jobs успешны, закрыть этап 03 и остановиться на его границе; при сбое установить причину и исправить только относящийся к этапу дефект. Не начинать шаг 04 или P2.
 
 ### Оставшийся план
 

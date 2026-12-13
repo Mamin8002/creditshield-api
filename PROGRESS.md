@@ -1,10 +1,10 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-13 23:35 (+05:00). Контрактная задача этапа 03 выполнена в локальном рабочем дереве; после повторного review исправлена JSON Schema constraint parity для AdditionalAmount. Commit/push/CI нового SHA остаются незавершёнными.
+Последнее обновление: 2026-12-13 23:37 (+05:00). Контрактная задача этапа 03 закоммичена и опубликована в `492af7c39ac6b4e5b48a39368a9fede8e1d3f81e`; локальный CI прошёл, GitHub Actions run `49147914323` выполняется (quality job уже PASS).
 
 ## Текущее состояние
 
-**Этап:** проектные шаги 01–02 завершены. Шаг 03 — проектирование API и контрактов — локально реализован и проходит проверки; новая работа ещё не закоммичена. P0/P1 foundation complete; P2 и шаг 04 (PostgreSQL/auth/isolation) не начаты.
+**Этап:** проектные шаги 01–02 завершены. Шаг 03 — проектирование API и контрактов — реализован, проверен локально, закоммичен и опубликован; remote CI выполняется. P0/P1 foundation complete; P2 и шаг 04 (PostgreSQL/auth/isolation) не начаты.
 
 **Локальный каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`
 **Целевой remote:** `https://github.com/Mamin8002/creditshield-api.git`
@@ -15,7 +15,7 @@
 
 **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`).
 **P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
-**Последний опубликованный HEAD:** `5364dea8b7f98c7bedcb03e1f5f99c2047759ee6` (`docs: record successful P1 GitHub CI`); локальный HEAD и origin совпадают на этом SHA до текущего contract commit. Рабочая ветка `feat/creditshield-explanations`; локальное дерево содержит незакоммиченные API-контрактные изменения.
+**Последний опубликованный HEAD:** `492af7c39ac6b4e5b48a39368a9fede8e1d3f81e` (`feat: define CreditShield API v1 contracts`); локальный HEAD, upstream и origin совпадают. Рабочая ветка `feat/creditshield-explanations`; рабочее дерево чистое.
 Author/committer следующих коммитов: `mamin8002 <mamin8002@yandex.ru>`. Отдельного `main` нет; PR пока не создавался.
 
 ## Исходные материалы
