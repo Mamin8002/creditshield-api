@@ -9,12 +9,13 @@
 - **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`
 - **Remote:** `origin https://github.com/Mamin8002/creditshield-api.git`
 - **Ветка:** `feat/creditshield-explanations`
-- **Локальный base HEAD перед stage-2 commit:** `737ead668f1bebdfffe0259ac3823b16fcbc6fee` (`docs: record final preparation commit`).
-- **Remote до stage-2 commit:** тот же SHA `737ead668f1bebdfffe0259ac3823b16fcbc6fee`; branch опубликована пользователем и является default branch GitHub. Отдельного `main` ref нет.
+- **Начальный P1 HEAD:** `737ead668f1bebdfffe0259ac3823b16fcbc6fee` (`docs: record final preparation commit`).
+- **Remote/default branch:** `feat/creditshield-explanations`; отдельного `main` ref нет.
 - **Git identity:** author/committer `mamin8002 <mamin8002@yandex.ru>`; локально проверено через `git var`.
 - **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`); author/committer — требуемая identity.
-- **HEAD на момент этой записи:** `46a4e04281c1912a5220d1ecfab798586620dce6`; локальная ветка `ahead 1` относительно origin, рабочее дерево после implementation commit было чистым.
-- **Публикация:** stage-2 commit ещё не отправлен на GitHub; требуется один обычный `git push`, после чего сверить remote SHA и дождаться Actions.
+- **P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
+- **Текущий local/remote HEAD:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9`; `git fetch origin` подтвердил совпадение, рабочее дерево чистое после последнего push пользователя.
+- **Публикация:** оба P1 commits опубликованы пользователем; GitHub Actions run `49139731502` завершился `success` на точном HEAD.
 
 ### P1 implementation
 
@@ -32,6 +33,7 @@
 - `make ci` — PASS: Ruff format/lint, strict mypy, 16 unit tests, 31 contract tests (OpenAPI 3.1 + JSON Schema examples), 65 baseline + 12 SUP ID/docs checks, worker lifecycle.
 - `make test-e2e` — PASS: clean build, PostgreSQL healthy, API live/ready, worker standby, UID 10001, read-only API filesystem, graceful shutdown.
 - PostgreSQL integration test внутри disposable Compose stack — PASS (`1 passed` на реальном PostgreSQL 17.12).
+- GitHub Actions run `49139731502` (`push`, branch `feat/creditshield-explanations`, head `43ec63316b3e3021b5002d17c0f457c8caeab6c9`) — `completed / success`. Все jobs: `Format, lint, types, unit and contract tests` — success; `PostgreSQL integration` — success; `Docker Compose clean-start smoke test` — success. [Workflow run](https://github.com/Mamin8002/creditshield-api/actions/runs/49139731502).
 - Последний run после финальной правки `scripts/compose_smoke.sh`: `bash -n scripts/compose_smoke.sh && make ci && make test-e2e` завершился exit code 0.
 - Тест создаёт уникальные `creditshield-p1-smoke-*` network/container/volume и удаляет только их. Предсуществовавшие `creditshield-api-explainer-1` и `creditshield-api-db-1` не тронуты.
 - `GiveMeSomeCredit.zip` ignored (`.gitignore:2`) и не должен добавляться в Git. `.env.example` — шаблон с явно local-only значениями; реальный `.env` не найден.
@@ -40,9 +42,10 @@
 
 - P2 не начат. Не добавлять domain entities, explain/simulate/verify, evidence resolver; это следующий отдельный этап.
 - Миграции, tenant auth/RLS, immutable persistence, durable queue/leases/retries/fencing/outbox, delivery/review, ML, Qwen, billing и production hardening не реализованы.
-- Workflow создан, но GitHub Actions не проверен на stage-2 SHA до публикации этого коммита (BLK-003).
-- Stage-2 implementation уже закоммичен локально (`46a4e04281c1912a5220d1ecfab798586620dce6`). Владелец выполняет `git push -u origin feat/creditshield-explanations` в собственном терминале и вводит PAT только в password prompt; `credential.helper store` уже настроен, но сохранённая запись ранее не была обнаружена. Не читать `~/.git-credentials` и не просить токен в чате.
-- После push сверить remote SHA и получить завершённые GitHub Actions jobs. Отдельный `main` отсутствует; не создавать его и не открывать PR до согласованного base ref владельцем (BLK-001).
+- GitHub Actions проверен на stage-2 SHA, BLK-003 снят.
+- После пользовательского push настроенный `credential.helper store` создал `~/.git-credentials` (mode `0600`, размер 70 байт); содержимое не читалось. Помнить, что Git credential store не шифрует сохранённый PAT. Не читать/не выводить токен.
+- При следующих изменениях агент должен выполнять обычный `git push` самостоятельно, затем сверять remote SHA и ждать обязательные GitHub Actions jobs; при ошибке аутентификации остановиться, не пытаться обходить её.
+- Отдельный `main` отсутствует; не создавать его и не открывать PR до согласованного base ref владельцем (BLK-001).
 - Не выполнять merge, release, deploy и не начинать P2.
 
 ## Архивная передача P0 — исходная запись, сохранена для истории

@@ -67,7 +67,7 @@ P2, P3 и P5 можно развивать параллельно после ф�
 - Добавлен отдельный worker-процесс с сигналами завершения и явным режимом standby (`work_consumption_enabled=false`). Очередь, leases, retries, fencing и outbox не имитируются и остаются P5.
 - Зафиксированы Python 3.12 и зависимости через `uv.lock`; добавлены Ruff, строгий mypy, pytest/Hypothesis, Dockerfile, Compose и GitHub Actions.
 - Локально пройдены `make ci` (16 unit + 31 contract tests), включая OpenAPI 3.1 validator и синтетические JSON-примеры против JSON Schema, а также `make test-e2e`: чистая сборка, PostgreSQL 17.12, API live/ready, worker standby, UID 10001, read-only API filesystem, реальный PostgreSQL integration test (1 passed) и graceful shutdown.
-- Удалённый GitHub Actions CI должен пройти на опубликованном stage-2 commit SHA. До этого P1 считается локально реализованным, но публикационная проверка не подтверждена.
+- Удалённый GitHub Actions CI прошёл на опубликованном stage-2 SHA `43ec63316b3e3021b5002d17c0f457c8caeab6c9`: quality/unit/contracts, PostgreSQL integration и Docker Compose smoke — все три jobs `success` (run `49139731502`).
 
 Границы: доменные сущности/алгоритмы, `explain/simulate/verify`, миграции, tenant authentication/RLS, durable job processing, модель, Qwen, billing и сторонние сервисы не реализованы в P1.
 

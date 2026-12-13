@@ -1,6 +1,6 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-13 (P1 реализован, проверен локально и закоммичен; публикация implementation commit и GitHub Actions на его SHA ожидают push).
+Последнее обновление: 2026-12-13 (P1 реализован, проверен локально и на GitHub Actions; коммиты опубликованы, все три удалённые CI job успешны).
 
 ## Текущее состояние
 
@@ -11,9 +11,10 @@
 **Рабочая ветка:** `feat/creditshield-explanations`
 **Git identity (локальная):** `mamin8002 <mamin8002@yandex.ru>`
 
-**Состояние GitHub до stage-2 коммита:** `feat/creditshield-explanations` опубликована; именно она возвращается как default branch. Отдельного `main` ref нет. GitHub app подтверждает `push=true`, `admin=true`.
+**Состояние GitHub:** `feat/creditshield-explanations` опубликована и является default branch. Отдельного `main` ref нет. GitHub app подтверждает `push=true`, `admin=true`.
 
-**Локальный P1 commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`); author/committer — `mamin8002 <mamin8002@yandex.ru>`. Локальная ветка ahead 1; stage-2 commit ещё не отправлен.
+**P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`).
+**P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`). Оба коммита опубликованы, author/committer — `mamin8002 <mamin8002@yandex.ru>`. Локальный HEAD и `origin/feat/creditshield-explanations` совпадают на `43ec63316b3e3021b5002d17c0f457c8caeab6c9`; рабочее дерево чистое.
 
 ## Исходные материалы
 
@@ -94,6 +95,7 @@
 | worker lifecycle | PASS |
 | `make test-e2e` | PASS: clean Docker build, PG healthy, API live/ready, worker standby, UID 10001, read-only FS, graceful stop |
 | PostgreSQL integration test внутри Compose | PASS, 1 тест на реальном PostgreSQL 17.12 |
+| GitHub Actions run `49139731502` на SHA `43ec63316b3e3021b5002d17c0f457c8caeab6c9` | PASS: quality/unit/contracts, PostgreSQL integration и Docker Compose clean-start — все три jobs `success` |
 
 Установленный `uv` — 0.13.15. Docker smoke запускается в уникальном Compose project с собственным volume и удаляет только его; предсуществовавшие `creditshield-api-explainer-1` и `creditshield-api-db-1` не затрагивались.
 
@@ -101,16 +103,16 @@
 
 - P2 не начат: доменные типы/алгоритмы `explain`, `simulate`, `verify` и evidence resolver не добавлялись.
 - В P1 не реализованы миграции, tenant authentication/RLS, immutable persistence, durable queue/leases/retries/fencing/outbox, delivery/review logic, model pipeline, Qwen, billing или production security controls.
-- Workflow `.github/workflows/ci.yml` готов, но его удалённый запуск на stage-2 commit SHA ещё не подтверждён: implementation commit должен быть отправлен обычным `git push`. Credential helper `store` установлен пользователем глобально, но повторное сохранение credential ещё не проверено. Токен не читать и не просить отправлять в чат.
+- Workflow `.github/workflows/ci.yml` проверен на удалённом stage-2 SHA; BLK-003 закрыт. После успешного пользовательского push `credential.helper store` сохранил локальную запись (`~/.git-credentials`, mode `0600`); содержимое не читалось. Git хранит PAT в этом файле без шифрования, поэтому доступ к домашнему каталогу должен быть ограничен.
 - `main` ref отсутствует; feature branch является default branch. PR в `main` невозможен до того, как владелец репозитория подготовит согласованный base ref (BLK-001).
 
 ## Не выполнено / не подтверждено после P1
 
-- Stage-2 implementation commit `46a4e04281c1912a5220d1ecfab798586620dce6` создан локально; требуется отправить его и сверить remote SHA (BLK-002).
-- GitHub Actions требуется выполнить на точном stage-2 SHA; локальные аналоги и Docker/PostgreSQL проверки уже прошли (BLK-003).
+- Stage-2 implementation и handoff commits опубликованы; remote SHA совпадает с local HEAD.
+- GitHub Actions run `49139731502` завершился `success`; все три job на точном SHA прошли (BLK-003 RESOLVED).
 - PR в `main` не создаётся, пока владелец не подготовит согласованный `main` base ref (BLK-001). Никаких merge/release/deploy не выполнялось.
 - Production readiness не заявляется; acceptance registry по-прежнему нормативен, обязательные будущие критерии не получают PASS от P1 tests.
 
 ## Следующее действие
 
-Следующее действие: выполнить `git push -u origin feat/creditshield-explanations` из локального терминала владельца (PAT вводить только в prompt), сверить remote SHA и дождаться GitHub Actions на точном SHA. Не создавать P2 код, не bootstrap-ить `main`, не сливать PR и не выполнять release/deploy.
+Следующее действие: сохранить текущую ветку и результаты P1; следующий этап начинать только по отдельному запросу. При следующих локальных коммитах выполнить push самостоятельно через сохранённый Git credential и дождаться обязательных GitHub Actions jobs. Не bootstrap-ить `main`, не сливать PR и не выполнять release/deploy.
