@@ -1,15 +1,17 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-13 (подготовительный комплект закоммичен; push заблокирован локальной Git-аутентификацией и отсутствующим base ref).
+Последнее обновление: 2026-12-13 (P1 реализован и проверен локально; публикация stage-2 commit и GitHub Actions на его SHA ожидают локального push).
 
 ## Текущее состояние
 
-**Этап:** PREPARATION / согласование спецификации и формирование реестра. Основная функциональность не реализуется в рамках текущего задания.
+**Этап:** P1 — архитектурная основа, API design contract и CI. P0 завершён. P1 локально реализован и прошёл все локальные проверки; P2 не начат.
 
 **Локальный каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`
 **Целевой remote:** `https://github.com/Mamin8002/creditshield-api.git`
 **Рабочая ветка:** `feat/creditshield-explanations`
 **Git identity (локальная):** `mamin8002 <mamin8002@yandex.ru>`
+
+**Состояние GitHub до stage-2 коммита:** `feat/creditshield-explanations` опубликована; именно она возвращается как default branch. Отдельного `main` ref нет. GitHub app подтверждает `push=true`, `admin=true`. Локальный stage-2 commit ещё не создан/не отправлен на момент этой записи.
 
 ## Исходные материалы
 
@@ -23,11 +25,11 @@
 
 ## Инвентаризация репозитория
 
-- GitHub API подтвердил: репозиторий публичный, `Mamin8002/creditshield-api`, ID `1494898293`, размер `0`, default branch `main`, `archived=false`.
-- На момент проверки у remote нет веток, коммитов, открытых/закрытых PR; содержимое `/contents` возвращает 404 с сообщением `This repository is empty`.
+- При первоначальном осмотре GitHub API подтвердил публичный `Mamin8002/creditshield-api`, ID `1494898293`, `archived=false`; репозиторий был пустым, default branch `main`.
+- После этого владелец успешно отправил локальную `feat/creditshield-explanations`; текущее состояние повторно проверено: remote содержит эту ветку с HEAD `737ead668f1bebdfffe0259ac3823b16fcbc6fee`, и GitHub сообщает её как default branch. Отдельного `main` ref нет.
 - Подключённый GitHub-аккаунт: `Mamin8002` (ID `119953407`). Метаданные репозитория показывают `push=true`, `admin=true`. Отдельный endpoint collaborator permissions вернул 403 из-за недоступности этого endpoint интеграции; это не опровергает permissions в объекте репозитория.
 - Локальный каталог до инициализации содержал только `GiveMeSomeCredit.zip`; `.git`, исходников, README, тестов, миграций, OpenAPI и CI не было.
-- `gh` CLI не обнаружен. Read/push Git-authentication через локальный Git ещё не подтверждена; `git ls-remote` к пустому публичному remote не вывел refs.
+- `gh` CLI не обнаружен. Первоначальный push без credentials не проходил; затем владелец ввёл PAT в prompt локального Git и успешно опубликовал feature branch. Токен не передавался в чат и не записывался в репозиторий.
 - Git инициализирован в корне целевого каталога на `feat/creditshield-explanations`; `origin` выставлен на целевой URL. Локальные author и committer установлены на требуемые значения и проверены командами `git var`.
 
 ## Согласование ТЗ и аудита
@@ -62,13 +64,51 @@
 - Создан итоговый commit `1ee86e3b011c3c6a206b3294e82954571ab7d778` (`docs: finalize preparation handoff`); рабочее дерево чистое.
 - После commit рабочее дерево было чистым; `GiveMeSomeCredit.zip` остался ignored и не попал в commit.
 
-## Не выполнено / не подтверждено
+## P1 — архитектурная основа, контракт и CI
 
-- Локальный push не выполнен: `GIT_TERMINAL_PROMPT=0 git push -u origin feat/creditshield-explanations` вернул `fatal: could not read Username for 'https://github.com': terminal prompts disabled` (BLK-002).
-- PR создать нельзя: remote не содержит base ref `main` (BLK-001). Обычный Git push root feature commit технически возможен независимо от main, но сейчас заблокирован локальной аутентификацией (BLK-002). Прямой commit в `main` не выполнялся.
-- CI отсутствует в репозитории; GitHub workflow не запускался.
-- Код, API, БД, миграции, модель, Qwen, тесты и production не запускались и не оценивались.
+### Реализовано
+
+- Добавлен `src/creditshield/` с пакетами `domain`, `core`, `application`, `adapters`, `api`, `worker`; `application` содержит Protocol-порты. Нижние слои защищены AST import-boundary тестом.
+- Настройки окружения реализованы через Pydantic Settings (`CREDITSHIELD_*`), секреты — `SecretStr`, валидируются PostgreSQL URL/pool/timeouts; локальный password default запрещён для `production`.
+- Добавлен async PostgreSQL adapter (SQLAlchemy + Psycopg), `/health/live` и `/health/ready`, единый safe error envelope, серверный request ID, JSON logger с allowlist.
+- Добавлена `DecisionFeatures` с десятью точными alias из §4.1 ТЗ: strict numeric, forbid extra, bool/NaN/Infinity rejected, null разрешён только для `MonthlyIncome` и `NumberOfDependents`, integer counts nonnegative; ratio не обрезается.
+- Создан статический `contracts/openapi.json` с Idempotency/Decision Context headers, error envelope и непересекающимися GET branches. Синтетические JSON-примеры в `contracts/examples/` проходят проверку JSON Schema. Все `/v1/*` операции явно помечены `contract-only`; runtime включает только health endpoints.
+- Создан отдельный worker process: DB check, graceful SIGINT/SIGTERM, журналируемый standby; потребления задач нет до P5.
+- Закреплены Python 3.12 и runtime/dev зависимости в `pyproject.toml`/`uv.lock`; добавлены Ruff, mypy, pytest/Hypothesis, Dockerfile, Compose, Makefile, документация и GitHub Actions с минимальными permissions.
+- Docker images pinned by digest: Python 3.12.16 и PostgreSQL 17.12. API/worker non-root UID 10001, read-only root filesystem, localhost bindings, tmpfs, dropped capabilities, healthchecks.
+
+### Проверки P1 (локально, чистая установка)
+
+| Команда / проверка | Результат |
+|---|---|
+| `uv lock --python 3.12` | Успешно, `uv.lock` создан |
+| `uv sync --frozen --all-groups --python 3.12` | Успешно, 59 пакетов зафиксированы в lock |
+| Ruff format check | PASS, 29 файлов |
+| Ruff lint | PASS |
+| strict mypy | PASS, 18 source files |
+| `tests/unit` | PASS, 16 тестов |
+| `tests/contracts` | PASS, 31 тест, включая OpenAPI 3.1 validator и JSON Schema examples |
+| registry/docs check | PASS, 65 baseline + 12 SUP IDs |
+| worker lifecycle | PASS |
+| `make test-e2e` | PASS: clean Docker build, PG healthy, API live/ready, worker standby, UID 10001, read-only FS, graceful stop |
+| PostgreSQL integration test внутри Compose | PASS, 1 тест на реальном PostgreSQL 17.12 |
+
+Установленный `uv` — 0.13.15. Docker smoke запускается в уникальном Compose project с собственным volume и удаляет только его; предсуществовавшие `creditshield-api-explainer-1` и `creditshield-api-db-1` не затрагивались.
+
+### Границы и незавершённые внешние проверки
+
+- P2 не начат: доменные типы/алгоритмы `explain`, `simulate`, `verify` и evidence resolver не добавлялись.
+- В P1 не реализованы миграции, tenant authentication/RLS, immutable persistence, durable queue/leases/retries/fencing/outbox, delivery/review logic, model pipeline, Qwen, billing или production security controls.
+- Workflow `.github/workflows/ci.yml` готов, но его удалённый запуск на stage-2 commit SHA ещё не подтверждён: локальный коммит должен быть отправлен обычным `git push`. Credential helper `store` установлен пользователем глобально, но повторное сохранение credential ещё не проверено. Токен не читать и не просить отправлять в чат.
+- `main` ref отсутствует; feature branch является default branch. PR в `main` невозможен до того, как владелец репозитория подготовит согласованный base ref (BLK-001).
+
+## Не выполнено / не подтверждено после P1
+
+- Stage-2 commit ещё требуется создать локально, отправить и сверить remote SHA (BLK-002).
+- GitHub Actions требуется выполнить на точном stage-2 SHA; локальные аналоги и Docker/PostgreSQL проверки уже прошли (BLK-003).
+- PR в `main` не создаётся, пока владелец не подготовит согласованный `main` base ref (BLK-001). Никаких merge/release/deploy не выполнялось.
+- Production readiness не заявляется; acceptance registry по-прежнему нормативен, обязательные будущие критерии не получают PASS от P1 tests.
 
 ## Следующее действие
 
-Следующее действие: владелец настраивает безопасную Git-аутентификацию `mamin8002` и создаёт базовый commit/ref `main` согласованным способом. После этого выполнить обычный push уже созданной `feat/creditshield-explanations`, сверить remote SHA и открыть один PR в `main`; не переписывать и не сливать историю.
+Следующее действие: создать stage-2 commit с author/committer `mamin8002 <mamin8002@yandex.ru>`, выполнить `git push -u origin feat/creditshield-explanations` из локального терминала владельца (PAT вводить только в prompt), сверить remote SHA и дождаться GitHub Actions на точном SHA. Не создавать P2 код, не bootstrap-ить `main`, не сливать PR и не выполнять release/deploy.

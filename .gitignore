@@ -1,5 +1,8 @@
 # Private source data and generated model artifacts
 GiveMeSomeCredit.zip
+*.csv
+*.xls
+*.xlsx
 *.gguf
 *.safetensors
 *.pt

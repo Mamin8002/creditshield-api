@@ -1,0 +1,67 @@
+.PHONY: help sync lock format format-check lint type-check test-core test-contract test-postgres test-e2e docs-check contract-check worker-check ci compose-up compose-down
+
+UV ?= uv
+PYTHON ?= 3.12
+
+help:
+	@printf '%s\n' \
+	  'sync             Install the locked runtime and development dependencies' \
+	  'lock             Refresh uv.lock (review the result before committing)' \
+	  'format           Format Python sources' \
+	  'format-check     Check formatting without modifying files' \
+	  'lint             Run Ruff lint checks' \
+	  'type-check       Run strict mypy checks' \
+	  'test-core        Run offline unit and architecture tests' \
+	  'test-contract    Validate the static OpenAPI contract and feature schema' \
+	  'test-postgres    Run integration checks against a real PostgreSQL URL' \
+	  'test-e2e         Build and smoke-test the local Compose services' \
+	  'docs-check       Check required documentation, local links and registry IDs' \
+	  'worker-check     Check worker startup/shutdown lifecycle' \
+	  'ci               Run all available offline checks'
+
+sync:
+	$(UV) sync --frozen --all-groups --python $(PYTHON)
+
+lock:
+	$(UV) lock --python $(PYTHON)
+
+format:
+	$(UV) run --frozen ruff format src tests scripts
+
+format-check:
+	$(UV) run --frozen ruff format --check src tests scripts
+
+lint:
+	$(UV) run --frozen ruff check src tests scripts
+
+type-check:
+	$(UV) run --frozen mypy
+
+test-core:
+	$(UV) run --frozen pytest -q tests/unit
+
+test-contract:
+	$(UV) run --frozen python scripts/generate_openapi.py --check
+	$(UV) run --frozen pytest -q tests/contracts
+
+test-postgres:
+	@test -n "$$CREDITSHIELD_TEST_DATABASE_URL" || (echo 'Set CREDITSHIELD_TEST_DATABASE_URL to a real PostgreSQL database' >&2; exit 2)
+	$(UV) run --frozen pytest -q -m postgres tests/integration
+
+test-e2e:
+	bash scripts/compose_smoke.sh
+
+docs-check:
+	$(UV) run --frozen python scripts/check_docs.py
+
+worker-check:
+	$(UV) run --frozen pytest -q tests/unit/test_worker.py
+
+ci: format-check lint type-check test-core test-contract docs-check worker-check
+	@echo 'Local offline CI checks passed. PostgreSQL/Compose E2E are separate gates.'
+
+compose-up:
+	docker compose up --build --wait
+
+compose-down:
+	docker compose down

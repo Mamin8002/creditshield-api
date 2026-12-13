@@ -7,7 +7,7 @@
 | ID | Статус | Решение | Основание / последствия |
 |---|---|---|---|
 | D-001 | ACCEPTED_LOCAL | Исходное ТЗ редакции 6 — главный источник требований; аудит v6 уточняет неоднозначности и не заменяет ТЗ | Не снижать требования. Изменения требований допускаются только с явным решением и обновлением реестра |
-| D-002 | ACCEPTED_LOCAL | Текущая рабочая ветка — `feat/creditshield-explanations`; локальная identity — `mamin8002 <mamin8002@yandex.ru>` | Ветки remote пока отсутствуют; не создавать самостоятельные коммиты в `main` |
+| D-002 | ACCEPTED_LOCAL | Текущая рабочая ветка — `feat/creditshield-explanations`; локальная identity — `mamin8002 <mamin8002@yandex.ru>` | Feature branch опубликована и является текущей default branch GitHub; отдельный `main` ref отсутствует. Не создавать самостоятельные коммиты в `main` |
 | D-003 | ACCEPTED_LOCAL | Core — чистая детерминированная библиотека; API/worker/adapters находятся снаружи | Не импортировать FastAPI/ORM/system clock/LLM в Core; закреплять версии ресурсов и политику явно |
 | D-004 | ACCEPTED_LOCAL | Вход модели — ровно десять признаков GMSC по §4.1; контекст банка/tenant/decision/reason не входят в feature vector | Допускают `null` только MonthlyIncome и NumberOfDependents в базовом профиле; неизвестные поля запрещены |
 | D-005 | ACCEPTED_LOCAL | Fact, CreditShield risk factor и official bank reason — три независимые сущности | Ни одна модельная оценка не маскируется под официальный мотив; вероятность просрочки не называется вероятностью отказа |
@@ -30,6 +30,11 @@
 | D-022 | PENDING_EXTERNAL | Оценочные пороги risk model, explanation stability и Qwen quality должны быть утверждены ответственными владельцами до открытия locked eval | См. BLK-011/013; технический запуск не равен качественной приёмке |
 | D-023 | PENDING_EXTERNAL | Production trust roots, signer allowlist, KMS/HSM, retention, recovery/SLO targets и legal review принадлежат внешним ответственным | См. BLK-014/015/017; локальная self-check не является внешним подтверждением |
 | D-024 | ACCEPTED_LOCAL | По A06 Core + API поддерживает версии банковских профилей/правил и контракт адаптера модели банка, но не реализует сам адаптер и не принимает его непроверенные выводы; новая версия может выполняться в shadow без влияния на выдачу | Внешняя команда поставляет bank-model adapter; model/profile/rule versions закрепляются за расчётом; несовместимость блокирует только зависимый вывод с fallback по A01; см. P4.8 и TECH SPEC §8.7 |
+| D-025 | ACCEPTED_LOCAL | Архитектурные зависимости направлены внутрь: `domain` → только чистые типы; `core` → `domain`; `application` → домен/core и Protocol-порты; конкретные реализации находятся в `adapters`; `api` и `worker` — отдельные composition roots | FastAPI и SQLAlchemy запрещены в `domain/core/application`; AST-тест проверяет границы; не добавлять доменную бизнес-логику в P1 |
+| D-026 | ACCEPTED_LOCAL | Базовая среда разработки — Python 3.12, uv с обязательным `uv.lock`, PostgreSQL 17.12; Docker base images закреплены digest; OpenAPI 3.1 проверяется validator в dev toolchain | Обновление зависимостей выполняется осознанным `uv lock` с review и тестами; не использовать незакреплённые `latest` в Compose/CI |
+| D-027 | ACCEPTED_LOCAL | Worker P1 запускается в честном standby: проверяет БД, пишет `work_consumption_enabled=false`, обрабатывает SIGINT/SIGTERM и закрывает соединения | Durable queue, lease/retry/fencing/outbox реализуются в P5; не создавать имитацию очереди или фиктивную обработку задач |
+| D-028 | ACCEPTED_LOCAL | `contracts/openapi.json` — версионированный design contract, а не список работающих runtime endpoints | В P1 runtime включает только health; `/v1/*` остаётся `contract-only` до соответствующих фаз; Swagger/OpenAPI runtime endpoint выключены, пока контракт и реализация не синхронизированы |
+| D-029 | ACCEPTED_LOCAL | Request ID генерируется сервером; ordinary logs формируются JSON formatter с allowlist оперативных полей | Caller-provided correlation headers игнорируются; request/response body, признаки заёмщика, credentials и произвольный exception text в обычные логи не попадают |
 
 ## Применённые уточнения аудита v6
 

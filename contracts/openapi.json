@@ -1,0 +1,2045 @@
+{
+  "components": {
+    "parameters": {
+      "DecisionContextId": {
+        "description": "Trusted context registration reference bound to the authenticated integration.",
+        "in": "header",
+        "name": "Decision-Context-Id",
+        "required": true,
+        "schema": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "IdempotencyKey": {
+        "description": "Transport replay key; semantic fingerprint excludes this header.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "ApiErrorResponse": {
+        "additionalProperties": false,
+        "description": "Stable machine-readable error envelope; never contains request values.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fields"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "trace_id"
+        ],
+        "title": "ApiErrorResponse",
+        "type": "object"
+      },
+      "DecisionFeatures": {
+        "additionalProperties": false,
+        "description": "Exact ten-field request vector from the technical specification §4.1.",
+        "properties": {
+          "DebtRatio": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Debtratio"
+          },
+          "MonthlyIncome": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthlyincome"
+          },
+          "NumberOfDependents": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numberofdependents"
+          },
+          "NumberOfOpenCreditLinesAndLoans": {
+            "minimum": 0,
+            "title": "Numberofopencreditlinesandloans",
+            "type": "integer"
+          },
+          "NumberOfTime30-59DaysPastDueNotWorse": {
+            "minimum": 0,
+            "title": "Numberoftime30-59Dayspastduenotworse",
+            "type": "integer"
+          },
+          "NumberOfTime60-89DaysPastDueNotWorse": {
+            "minimum": 0,
+            "title": "Numberoftime60-89Dayspastduenotworse",
+            "type": "integer"
+          },
+          "NumberOfTimes90DaysLate": {
+            "minimum": 0,
+            "title": "Numberoftimes90Dayslate",
+            "type": "integer"
+          },
+          "NumberRealEstateLoansOrLines": {
+            "minimum": 0,
+            "title": "Numberrealestateloansorlines",
+            "type": "integer"
+          },
+          "RevolvingUtilizationOfUnsecuredLines": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Revolvingutilizationofunsecuredlines"
+          },
+          "age": {
+            "minimum": 0,
+            "title": "Age",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "RevolvingUtilizationOfUnsecuredLines",
+          "age",
+          "NumberOfTime30-59DaysPastDueNotWorse",
+          "DebtRatio",
+          "MonthlyIncome",
+          "NumberOfOpenCreditLinesAndLoans",
+          "NumberOfTimes90DaysLate",
+          "NumberRealEstateLoansOrLines",
+          "NumberOfTime60-89DaysPastDueNotWorse",
+          "NumberOfDependents"
+        ],
+        "title": "DecisionFeatures",
+        "type": "object"
+      },
+      "ExplanationCompleted": {
+        "additionalProperties": false,
+        "description": "Completed projection; projection.status equals envelope status.",
+        "properties": {
+          "delivery": {
+            "description": "Optional delivery envelope; never returned for null mode.",
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "projection": {
+            "additionalProperties": false,
+            "properties": {
+              "applicability": {
+                "description": "Permitted model applicability metadata; exact diagnostic details are not public.",
+                "type": "object"
+              },
+              "capabilities": {
+                "additionalProperties": false,
+                "properties": {
+                  "bank_decision_simulation": {
+                    "type": "boolean"
+                  },
+                  "risk_simulation": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "risk_simulation",
+                  "bank_decision_simulation"
+                ],
+                "type": "object"
+              },
+              "facts": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "field",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "id": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "VERIFIED",
+                  "INDEPENDENT",
+                  "FACTS_ONLY"
+                ],
+                "type": "string"
+              },
+              "model_status": {
+                "type": "string"
+              },
+              "model_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "official_reason_status": {
+                "enum": [
+                  "CONFIRMED",
+                  "UNAVAILABLE"
+                ],
+                "type": "string"
+              },
+              "official_reasons": {
+                "items": {
+                  "description": "Bank-approved reason entries from the trusted bank catalog.",
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "recommendations": {
+                "items": {
+                  "additionalProperties": false,
+                  "anyOf": [
+                    {
+                      "required": [
+                        "related_factor"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "related_reason"
+                      ]
+                    }
+                  ],
+                  "description": "Each item must reference a permitted related_factor or related_reason.",
+                  "properties": {
+                    "related_factor": {
+                      "type": "string"
+                    },
+                    "related_reason": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "risk_factors": {
+                "items": {
+                  "additionalProperties": false,
+                  "description": "A model factor; its evidence links may reference only permitted facts.",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "direction": {
+                      "type": "string"
+                    },
+                    "explanation": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "direction",
+                    "title",
+                    "explanation"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "status": {
+                "const": "COMPLETED"
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "mode",
+              "official_reasons",
+              "official_reason_status",
+              "risk_factors",
+              "facts",
+              "model_status",
+              "summary",
+              "recommendations",
+              "capabilities"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "const": "COMPLETED"
+          },
+          "terminal": {
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "terminal",
+          "projection"
+        ],
+        "type": "object"
+      },
+      "ExplanationFailed": {
+        "additionalProperties": false,
+        "description": "Terminal computation failure. No projection or delivery.",
+        "properties": {
+          "code": {
+            "const": "COMPUTATION_FAILED"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "FAILED"
+          },
+          "terminal": {
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "terminal",
+          "code"
+        ],
+        "type": "object"
+      },
+      "ExplanationLimited": {
+        "description": "Limited branch. If projection.mode is null, delivery is forbidden.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "type": "object"
+              },
+              "id": {
+                "type": "string"
+              },
+              "projection": {
+                "additionalProperties": false,
+                "properties": {
+                  "applicability": {
+                    "description": "Permitted model applicability metadata; exact diagnostic details are not public.",
+                    "type": "object"
+                  },
+                  "capabilities": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "bank_decision_simulation": {
+                        "type": "boolean"
+                      },
+                      "risk_simulation": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "risk_simulation",
+                      "bank_decision_simulation"
+                    ],
+                    "type": "object"
+                  },
+                  "facts": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "value": {}
+                      },
+                      "required": [
+                        "field",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "enum": [
+                      "VERIFIED",
+                      "INDEPENDENT",
+                      "FACTS_ONLY"
+                    ],
+                    "type": "string"
+                  },
+                  "model_status": {
+                    "type": "string"
+                  },
+                  "model_version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "official_reason_status": {
+                    "enum": [
+                      "CONFIRMED",
+                      "UNAVAILABLE"
+                    ],
+                    "type": "string"
+                  },
+                  "official_reasons": {
+                    "items": {
+                      "description": "Bank-approved reason entries from the trusted bank catalog.",
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "recommendations": {
+                    "items": {
+                      "additionalProperties": false,
+                      "anyOf": [
+                        {
+                          "required": [
+                            "related_factor"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "related_reason"
+                          ]
+                        }
+                      ],
+                      "description": "Each item must reference a permitted related_factor or related_reason.",
+                      "properties": {
+                        "related_factor": {
+                          "type": "string"
+                        },
+                        "related_reason": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "risk_factors": {
+                    "items": {
+                      "additionalProperties": false,
+                      "description": "A model factor; its evidence links may reference only permitted facts.",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "direction": {
+                          "type": "string"
+                        },
+                        "explanation": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "direction",
+                        "title",
+                        "explanation"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "status": {
+                    "const": "LIMITED"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "status",
+                  "mode",
+                  "official_reasons",
+                  "official_reason_status",
+                  "risk_factors",
+                  "facts",
+                  "model_status",
+                  "summary",
+                  "recommendations",
+                  "capabilities"
+                ],
+                "type": "object"
+              },
+              "status": {
+                "const": "LIMITED"
+              },
+              "terminal": {
+                "const": true
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "terminal",
+              "projection"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "projection": {
+                "additionalProperties": false,
+                "properties": {
+                  "applicability": {
+                    "description": "Permitted model applicability metadata; exact diagnostic details are not public.",
+                    "type": "object"
+                  },
+                  "capabilities": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "bank_decision_simulation": {
+                        "type": "boolean"
+                      },
+                      "risk_simulation": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "risk_simulation",
+                      "bank_decision_simulation"
+                    ],
+                    "type": "object"
+                  },
+                  "facts": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "value": {}
+                      },
+                      "required": [
+                        "field",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "null"
+                  },
+                  "model_status": {
+                    "type": "string"
+                  },
+                  "model_version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "official_reason_status": {
+                    "enum": [
+                      "CONFIRMED",
+                      "UNAVAILABLE"
+                    ],
+                    "type": "string"
+                  },
+                  "official_reasons": {
+                    "items": {
+                      "description": "Bank-approved reason entries from the trusted bank catalog.",
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "recommendations": {
+                    "items": {
+                      "additionalProperties": false,
+                      "anyOf": [
+                        {
+                          "required": [
+                            "related_factor"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "related_reason"
+                          ]
+                        }
+                      ],
+                      "description": "Each item must reference a permitted related_factor or related_reason.",
+                      "properties": {
+                        "related_factor": {
+                          "type": "string"
+                        },
+                        "related_reason": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "risk_factors": {
+                    "items": {
+                      "additionalProperties": false,
+                      "description": "A model factor; its evidence links may reference only permitted facts.",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "direction": {
+                          "type": "string"
+                        },
+                        "explanation": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "direction",
+                        "title",
+                        "explanation"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "status": {
+                    "const": "LIMITED"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "status",
+                  "mode",
+                  "official_reasons",
+                  "official_reason_status",
+                  "risk_factors",
+                  "facts",
+                  "model_status",
+                  "summary",
+                  "recommendations",
+                  "capabilities"
+                ],
+                "type": "object"
+              },
+              "status": {
+                "const": "LIMITED"
+              },
+              "terminal": {
+                "const": true
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "terminal",
+              "projection"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ExplanationPending": {
+        "additionalProperties": false,
+        "description": "Non-terminal. Projection and delivery are deliberately absent.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "poll_after_ms": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "QUEUED",
+              "RUNNING"
+            ],
+            "type": "string"
+          },
+          "terminal": {
+            "const": false
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "terminal",
+          "poll_after_ms"
+        ],
+        "type": "object"
+      },
+      "ExplanationSuperseded": {
+        "additionalProperties": false,
+        "description": "Terminal stale revision. No projection or delivery.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "SUPERSEDED"
+          },
+          "terminal": {
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "terminal"
+        ],
+        "type": "object"
+      },
+      "HealthResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "live",
+              "ready"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Versioned design contract. Only /health/live and /health/ready are enabled in the current runtime. Other operations are contract-only until their implementation phases.",
+    "title": "CreditShield Core + API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health/live": {
+      "get": {
+        "operationId": "getLiveness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Process is alive."
+          }
+        },
+        "summary": "Process liveness",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "getReadiness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Required dependencies are reachable."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Dependency readiness",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/v1/decision-contexts": {
+      "post": {
+        "description": "The exact context field contract awaits the signed bank profile. This operation is not enabled in the current runtime.",
+        "operationId": "registerDecisionContext",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Schema is profile-owned and pending external approval.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Trusted context created."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Idempotency or revision conflict."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Request schema or profile validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Register an immutable trusted decision context",
+        "tags": [
+          "decisions"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    },
+    "/v1/decisions": {
+      "post": {
+        "description": "No CreditShield approval/decline model or new credit decision is created.",
+        "operationId": "createDecision",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DecisionContextId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionFeatures"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Immutable decision snapshot accepted."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Idempotency or revision conflict."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Request schema or profile validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Accept an already-completed bank decision and its feature snapshot",
+        "tags": [
+          "decisions"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    },
+    "/v1/decisions/{decision_id}/explanations": {
+      "post": {
+        "operationId": "createExplanation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Explanation accepted for asynchronous processing; includes resource ID and Location."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Idempotency or revision conflict."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Request schema or profile validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Queue an explanation for a decision revision",
+        "tags": [
+          "explanations"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    },
+    "/v1/decisions/{decision_id}/revisions": {
+      "post": {
+        "operationId": "createDecisionRevision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DecisionContextId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_version": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "features": {
+                    "$ref": "#/components/schemas/DecisionFeatures"
+                  },
+                  "previous_revision_id": {
+                    "type": "string"
+                  },
+                  "reason_code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "previous_revision_id",
+                  "expected_version",
+                  "reason_code",
+                  "features"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "New immutable revision created."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Idempotency or revision conflict."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Request schema or profile validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Create a new immutable decision snapshot revision",
+        "tags": [
+          "decisions"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    },
+    "/v1/explanations/{explanation_id}": {
+      "get": {
+        "operationId": "getExplanation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "explanation_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ExplanationPending"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ExplanationSuperseded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ExplanationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ExplanationCompleted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ExplanationLimited"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Current status or permitted projection."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Idempotency or revision conflict."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Request schema or profile validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Read current permitted explanation projection",
+        "tags": [
+          "explanations"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    },
+    "/v1/explanations/{explanation_id}/delivery-receipts": {
+      "post": {
+        "description": "Request body semantics are defined by the signed integration profile; this route is not enabled in the current runtime.",
+        "operationId": "createDeliveryReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "explanation_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Profile-defined payload; exact schema pending.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Operation accepted."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Idempotency or revision conflict."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Request schema or profile validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Record an explicit bank-side display receipt.",
+        "tags": [
+          "delivery"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    },
+    "/v1/explanations/{explanation_id}/questions": {
+      "post": {
+        "description": "Request body semantics are defined by the signed integration profile; this route is not enabled in the current runtime.",
+        "operationId": "askExplanationQuestion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "explanation_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Profile-defined payload; exact schema pending.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Operation accepted."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Idempotency or revision conflict."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Request schema or profile validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Ask within the permitted facts of one explanation.",
+        "tags": [
+          "explanations"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    },
+    "/v1/explanations/{explanation_id}/reviews": {
+      "post": {
+        "description": "Request body semantics are defined by the signed integration profile; this route is not enabled in the current runtime.",
+        "operationId": "createReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "explanation_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Profile-defined payload; exact schema pending.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Operation accepted."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Idempotency or revision conflict."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Request schema or profile validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Register a dispute about source data or the explanation.",
+        "tags": [
+          "explanations"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    },
+    "/v1/explanations/{explanation_id}/scenarios": {
+      "post": {
+        "description": "Request body semantics are defined by the signed integration profile; this route is not enabled in the current runtime.",
+        "operationId": "createScenario",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "explanation_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Profile-defined payload; exact schema pending.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Operation accepted."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Idempotency or revision conflict."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Request schema or profile validation failed."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Recalculate an allowed scenario without changing the source snapshot.",
+        "tags": [
+          "explanations"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    },
+    "/v1/reviews/{review_id}": {
+      "get": {
+        "operationId": "getReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Public status fields are profile-owned.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Review status."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Operation forbidden."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not visible to this integration."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Rate or concurrency limit reached."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Required dependency is unavailable."
+          }
+        },
+        "summary": "Read permitted review status",
+        "tags": [
+          "reviews"
+        ],
+        "x-creditshield-runtime-status": "contract-only"
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "Local development only",
+      "url": "http://localhost:8000"
+    }
+  ],
+  "tags": [
+    {
+      "name": "health"
+    },
+    {
+      "name": "decisions"
+    },
+    {
+      "name": "explanations"
+    },
+    {
+      "name": "delivery"
+    },
+    {
+      "name": "reviews"
+    }
+  ]
+}

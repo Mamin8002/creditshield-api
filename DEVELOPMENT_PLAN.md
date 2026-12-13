@@ -1,6 +1,6 @@
 # План разработки CreditShield Core + API
 
-Статус: план утверждён для подготовки; основная функциональность в текущем этапе не реализуется. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
+Статус: P0 (подготовка) завершён. P1 (контракты, архитектурная основа и CI) реализован и проверен локально; публикация текущего коммита и удалённый GitHub Actions run остаются завершающими действиями. P2 не начат. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
 
 ## 1. Цель и конечный результат
 
@@ -28,7 +28,7 @@ P2, P3 и P5 можно развивать параллельно после ф�
 
 ## 3. Этапы и контрольные выходы
 
-### P0 — Подготовка репозитория и согласованной спецификации (текущий этап)
+### P0 — Подготовка репозитория и согласованной спецификации (завершён)
 
 Выходы: `AGENTS.md`, `DEVELOPMENT_PLAN.md`, `PROGRESS.md`, `DECISIONS.md`, `BLOCKERS.md`, `HANDOFF.md`, `docs/TECHNICAL_SPECIFICATION.md`, `docs/production-readiness.md`, безопасный `.gitignore`.
 
@@ -40,7 +40,7 @@ P2, P3 и P5 можно развивать параллельно после ф�
 - P0.4 — согласовать уточнения аудита 01–07 и перенести нормативные критерии в единый реестр.
 - P0.5 — подготовить handoff и зафиксировать начальный baseline.
 
-Контроль P0: все требуемые файлы существуют; нет противоречий в правилах аудита; 65 базовых ID присутствуют ровно по одному; архив не попадает в Git; staged diff просмотрен; локальный автор/коммитер правильные. P0 не даёт статуса ENGINEERING_READY.
+Контроль P0: все требуемые файлы существуют; нет противоречий в правилах аудита; 65 базовых ID присутствуют ровно по одному; архив не попадает в Git; staged diff просмотрен; локальный автор/коммитер правильные. Контроль P0 пройден; сам по себе P0 не даёт статуса ENGINEERING_READY.
 
 ### P1 — Базовые контракты, схема API и CI
 
@@ -58,7 +58,22 @@ P2, P3 и P5 можно развивать параллельно после ф�
 
 Критерии: OpenAPI валиден; примеры проходят schema validation; позитивные/негативные ветви проверены; CI выполняется на чистом окружении с реальным PostgreSQL для интеграционных тестов.
 
+**Результат P1 (локальная реализация):**
+
+- Создан Python-пакет `src/creditshield` с границами `domain`, `core`, `application`, `adapters`, `api` и `worker`. AST-тесты запрещают нижним слоям импортировать транспорт и инфраструктуру; `application` зависит от портов, а не от SQLAlchemy/FastAPI.
+- Добавлены настройки окружения с валидацией PostgreSQL URL и pool-параметров; секреты представлены `SecretStr`. Базовый dev-пароль запрещён при `environment=production`.
+- Добавлены async PostgreSQL adapter, независимые liveness/readiness маршруты, унифицированные HTTP errors, request correlation и JSON logging с allowlist полей.
+- Добавлен статический версионированный OpenAPI design contract; в runtime включены только `/health/live` и `/health/ready`. Остальные `/v1/*` операции помечены `contract-only` и не выдаются за реализованные маршруты.
+- Добавлен отдельный worker-процесс с сигналами завершения и явным режимом standby (`work_consumption_enabled=false`). Очередь, leases, retries, fencing и outbox не имитируются и остаются P5.
+- Зафиксированы Python 3.12 и зависимости через `uv.lock`; добавлены Ruff, строгий mypy, pytest/Hypothesis, Dockerfile, Compose и GitHub Actions.
+- Локально пройдены `make ci` (16 unit + 31 contract tests), включая OpenAPI 3.1 validator и синтетические JSON-примеры против JSON Schema, а также `make test-e2e`: чистая сборка, PostgreSQL 17.12, API live/ready, worker standby, UID 10001, read-only API filesystem, реальный PostgreSQL integration test (1 passed) и graceful shutdown.
+- Удалённый GitHub Actions CI должен пройти на опубликованном stage-2 commit SHA. До этого P1 считается локально реализованным, но публикационная проверка не подтверждена.
+
+Границы: доменные сущности/алгоритмы, `explain/simulate/verify`, миграции, tenant authentication/RLS, durable job processing, модель, Qwen, billing и сторонние сервисы не реализованы в P1.
+
 ### P2 — Доменное ядро и модель доказательств
+
+**Статус: NOT_STARTED.** До отдельного запроса на P2 не добавлять доменные модели, explain/simulate/verify или evidence resolver.
 
 Зависимость: P1. Выход: чистая библиотека `domain/core/application` контрактов, не импортирующая FastAPI/ORM в ядро.
 

@@ -1,0 +1,21 @@
+{
+  "id": "exp_demo_limited",
+  "status": "LIMITED",
+  "terminal": true,
+  "projection": {
+    "id": "exp_demo_limited",
+    "status": "LIMITED",
+    "mode": null,
+    "official_reasons": [],
+    "official_reason_status": "UNAVAILABLE",
+    "risk_factors": [],
+    "facts": [],
+    "model_status": "UNAVAILABLE",
+    "summary": "Объяснение сейчас недоступно.",
+    "recommendations": [],
+    "capabilities": {
+      "risk_simulation": false,
+      "bank_decision_simulation": false
+    }
+  }
+}

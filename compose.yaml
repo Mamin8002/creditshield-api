@@ -1,0 +1,82 @@
+name: creditshield-local
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-creditshield}
+      POSTGRES_USER: ${POSTGRES_USER:-creditshield}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only-change-me}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      CREDITSHIELD_ENVIRONMENT: ${CREDITSHIELD_ENVIRONMENT:-local}
+      CREDITSHIELD_SERVICE_NAME: ${CREDITSHIELD_SERVICE_NAME:-creditshield-api}
+      CREDITSHIELD_LOG_LEVEL: ${CREDITSHIELD_LOG_LEVEL:-INFO}
+      CREDITSHIELD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-creditshield}:${POSTGRES_PASSWORD:-local-only-change-me}@postgres:5432/${POSTGRES_DB:-creditshield}
+      CREDITSHIELD_DATABASE_POOL_SIZE: ${CREDITSHIELD_DATABASE_POOL_SIZE:-5}
+      CREDITSHIELD_DATABASE_MAX_OVERFLOW: ${CREDITSHIELD_DATABASE_MAX_OVERFLOW:-5}
+      CREDITSHIELD_DATABASE_CONNECT_TIMEOUT_SECONDS: ${CREDITSHIELD_DATABASE_CONNECT_TIMEOUT_SECONDS:-5}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "creditshield.worker.main"]
+    environment:
+      CREDITSHIELD_ENVIRONMENT: ${CREDITSHIELD_ENVIRONMENT:-local}
+      CREDITSHIELD_SERVICE_NAME: creditshield-worker
+      CREDITSHIELD_LOG_LEVEL: ${CREDITSHIELD_LOG_LEVEL:-INFO}
+      CREDITSHIELD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-creditshield}:${POSTGRES_PASSWORD:-local-only-change-me}@postgres:5432/${POSTGRES_DB:-creditshield}
+      CREDITSHIELD_DATABASE_POOL_SIZE: 2
+      CREDITSHIELD_DATABASE_MAX_OVERFLOW: 1
+      CREDITSHIELD_DATABASE_CONNECT_TIMEOUT_SECONDS: ${CREDITSHIELD_DATABASE_CONNECT_TIMEOUT_SECONDS:-5}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

@@ -1,0 +1,6 @@
+{
+  "id": "exp_demo_failed",
+  "status": "FAILED",
+  "terminal": true,
+  "code": "COMPUTATION_FAILED"
+}

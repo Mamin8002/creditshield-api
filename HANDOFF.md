@@ -2,7 +2,48 @@
 
 Этот файл — оперативная передача между агентами. Новую запись добавляй сверху после каждой значимой операции; старые записи не удаляй и не переписывай, кроме явной пометки исправления.
 
-## Текущая передача
+## Текущая передача — P1
+
+- **Дата:** 2026-12-13
+- **Этап:** P1 — архитектурная основа / API design contract / CI; P0 завершён, P2 не начат.
+- **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`
+- **Remote:** `origin https://github.com/Mamin8002/creditshield-api.git`
+- **Ветка:** `feat/creditshield-explanations`
+- **Локальный base HEAD перед stage-2 commit:** `737ead668f1bebdfffe0259ac3823b16fcbc6fee` (`docs: record final preparation commit`).
+- **Remote до stage-2 commit:** тот же SHA `737ead668f1bebdfffe0259ac3823b16fcbc6fee`; branch опубликована пользователем и является default branch GitHub. Отдельного `main` ref нет.
+- **Git identity:** author/committer `mamin8002 <mamin8002@yandex.ru>`; локально проверено через `git var`.
+- **P1 commit:** ещё не создан на момент этой записи; после обновления HANDOFF сначала создать implementation commit, затем при необходимости отдельный handoff-only commit.
+
+### P1 implementation
+
+1. Создана структура `src/creditshield/{domain,core,application,adapters,api,worker}`. Application использует Protocol ports; domain/core не зависят от FastAPI, Starlette, SQLAlchemy, Psycopg, adapters, API или worker. AST tests проверяют направление импортов также для application.
+2. Реализованы `CREDITSHIELD_*` Settings, SecretStr для пароля БД, validation для PostgreSQL URL/pool/timeouts и запрет локального development password в production.
+3. Реализованы SQLAlchemy async PostgreSQL adapter, health routes, safe error envelope, серверный request ID, JSON logger с allowlist, healthcheck и graceful lifecycle.
+4. Создан статический `contracts/openapi.json`: точный десятикомпонентный feature request schema, idempotency/context headers, HTTP error schemas и disjoint GET `oneOf`; синтетические examples в `contracts/examples/` проверяются JSON Schema; все `/v1/*` операции помечены `contract-only`. Runtime включает только `/health/live` и `/health/ready`.
+5. Worker стартует отдельно, проверяет БД, принимает SIGINT/SIGTERM и явно пишет standby; задача не потребляется, durable queue оставлена P5.
+6. Зафиксированы Python 3.12 / uv lock, Ruff, mypy, pytest/Hypothesis, Dockerfile, Compose, Makefile, документация и GitHub Actions (quality, PostgreSQL, Docker Compose jobs).
+7. Базовые образы закреплены digest: Python 3.12.16 и PostgreSQL 17.12. API/worker запускаются с UID 10001; API filesystem read-only, локальные порты привязаны к loopback.
+
+### P1 validation (локально)
+
+- `uv lock --python 3.12` — PASS; `uv sync --frozen --all-groups --python 3.12` — PASS (59 locked packages resolve; development extras include OpenAPI/JSON Schema validation).
+- `make ci` — PASS: Ruff format/lint, strict mypy, 16 unit tests, 31 contract tests (OpenAPI 3.1 + JSON Schema examples), 65 baseline + 12 SUP ID/docs checks, worker lifecycle.
+- `make test-e2e` — PASS: clean build, PostgreSQL healthy, API live/ready, worker standby, UID 10001, read-only API filesystem, graceful shutdown.
+- PostgreSQL integration test внутри disposable Compose stack — PASS (`1 passed` на реальном PostgreSQL 17.12).
+- Последний run после финальной правки `scripts/compose_smoke.sh`: `bash -n scripts/compose_smoke.sh && make ci && make test-e2e` завершился exit code 0.
+- Тест создаёт уникальные `creditshield-p1-smoke-*` network/container/volume и удаляет только их. Предсуществовавшие `creditshield-api-explainer-1` и `creditshield-api-db-1` не тронуты.
+- `GiveMeSomeCredit.zip` ignored (`.gitignore:2`) и не должен добавляться в Git. `.env.example` — шаблон с явно local-only значениями; реальный `.env` не найден.
+
+### Текущие ограничения и следующий безопасный шаг
+
+- P2 не начат. Не добавлять domain entities, explain/simulate/verify, evidence resolver; это следующий отдельный этап.
+- Миграции, tenant auth/RLS, immutable persistence, durable queue/leases/retries/fencing/outbox, delivery/review, ML, Qwen, billing и production hardening не реализованы.
+- Workflow создан, но GitHub Actions не проверен на stage-2 SHA до публикации этого коммита (BLK-003).
+- Новые stage-2 изменения нужно закоммитить локально, затем владелец выполняет `git push -u origin feat/creditshield-explanations` в собственном терминале и вводит PAT только в password prompt; `credential.helper store` уже настроен, но сохранённая запись ранее не была обнаружена. Не читать `~/.git-credentials` и не просить токен в чате.
+- После push сверить remote SHA и получить завершённые GitHub Actions jobs. Отдельный `main` отсутствует; не создавать его и не открывать PR до согласованного base ref владельцем (BLK-001).
+- Не выполнять merge, release, deploy и не начинать P2.
+
+## Архивная передача P0 — исходная запись, сохранена для истории
 
 - **Дата:** 2026-12-13
 - **Этап:** PREPARATION
