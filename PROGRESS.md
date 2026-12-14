@@ -1,6 +1,6 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-14 20:07 (+05:00). Этап 04 опубликован и проверен. На этапе 05/P3 подтверждены SHA и структура GiveMeSomeCredit.zip только по ZIP metadata; CSV/XLS payload не открывался из-за BLK-004/005. Добавлены единый `gmsc-feature-pipeline-v1`, canonical grouped split/leakage checks и synthetic tests; эмпирическое исследование, real packs, графики и обучение не выполнялись.
+Последнее обновление: 2026-12-14 20:12 (+05:00). Этап 04 опубликован и проверен. Частичная подготовка P3 опубликована commit `44c9b54fd20663a9b8dcd04deb0a82d96a251abc`; GitHub Actions run `49318439261` завершился `success` для всех трёх jobs на точном SHA. Подтверждены только SHA и структура GiveMeSomeCredit.zip по ZIP metadata; CSV/XLS payload не открывался из-за BLK-004/005. Добавлены единый `gmsc-feature-pipeline-v1`, canonical grouped split/leakage checks и synthetic tests; эмпирическое исследование, real packs, графики и обучение не выполнялись.
 
 ## Текущее состояние
 
@@ -15,7 +15,7 @@
 
 **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`).
 **P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
-**Последний опубликованный HEAD до текущей работы:** `13a7ecaa441e83a75a0e61ba498abeff5203e067` (`docs: record storage stage delivery and CI`). Текущие изменения этапа 05/P3 находятся в рабочем дереве и ещё не закоммичены.
+**Последний опубликованный HEAD:** `44c9b54fd20663a9b8dcd04deb0a82d96a251abc` (`feat: prepare gated GMSC data pipeline`); local HEAD и upstream совпадают, рабочее дерево чистое.
 Author/committer следующих коммитов: `mamin8002 <mamin8002@yandex.ru>`. Отдельного `main` нет; PR пока не создавался.
 
 ## Этап 05/P3 — GiveMeSomeCredit (частичная подготовка; реальный payload закрыт)
@@ -33,9 +33,9 @@ Author/committer следующих коммитов: `mamin8002 <mamin8002@yand
 
 **Ожидаемые ориентиры из ТЗ, не подтверждённые в этой работе:** training 150 000 rows / 10 026 positive / 139 974 negative; test 101 503 rows; 29 731 missing MonthlyIncome; 3 924 missing NumberOfDependents; в каждом delinquency field 269 значений из `{96,98}`. Эмпирические результаты будут считаться только после снятия допуска.
 
-**Локальные targeted проверки на synthetic fixtures:** 28 tests PASS; Ruff PASS; format check PASS; mypy PASS (35 source files). Полный `make ci` PASS: 161 unit, 55 contract, OpenAPI freshness, docs registry, worker lifecycle, Ruff и mypy. `git diff --check`, JSON inventory validation и scan tracked files PASS; ZIP остаётся ignored. GitHub CI для текущего набора изменений ещё не запускался. Финальное обучение и независимая оценка не запускались.
+**Локальные targeted проверки на synthetic fixtures:** 28 tests PASS; Ruff PASS; format check PASS; mypy PASS (35 source files). Полный `make ci` PASS: 161 unit, 55 contract, OpenAPI freshness, docs registry, worker lifecycle, Ruff и mypy. `git diff --check`, JSON inventory validation и scan tracked files PASS; ZIP остаётся ignored. Commit `44c9b54fd20663a9b8dcd04deb0a82d96a251abc` опубликован; GitHub Actions run `49318439261` — все три jobs success на exact SHA. Финальное обучение и независимая оценка не запускались.
 
-**Следующее действие:** завершить полный `make ci`, проверить docs/forbidden-file diff и unit coverage, затем commit/push этапа 05 partial в рабочую ветку и проверить GitHub Actions exact SHA. Возобновить чтение реального архива можно только после получения подписанного admission manifest/trust policy (BLK-004) и завершения физической изоляции с negative ACL evidence (BLK-005).
+**Следующее действие:** ожидать закрытия BLK-004/005. Возобновить чтение реального архива можно только после получения подписанного admission manifest/trust policy (BLK-004) и завершения физической изоляции с negative ACL evidence (BLK-005). Final labels могут быть открыты только отдельным evaluator после frozen R07 plan (BLK-011).
 
 ## Этап 04 — PostgreSQL, авторизация и изоляция
 
