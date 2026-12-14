@@ -1,0 +1,306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://creditshield.local/schemas/gmsc-experiment-record-v1.json",
+  "title": "CreditShield GMSC experiment registry record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "experiment_id",
+    "plan_id",
+    "plan_sha256",
+    "status",
+    "model_id",
+    "run_goal",
+    "commit_sha",
+    "source_archive_sha256",
+    "prepared_pack_sha256",
+    "split_manifest_sha256",
+    "config_sha256",
+    "dependency_lock_sha256",
+    "runner_identity",
+    "seed",
+    "cv",
+    "preprocessing",
+    "metrics",
+    "calibration",
+    "explainability",
+    "resources",
+    "data_access"
+  ],
+  "properties": {
+    "schema_version": {"const": "gmsc-experiment-record.v1"},
+    "experiment_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "plan_id": {"const": "creditshield-gmsc-risk-v1"},
+    "plan_sha256": {"$ref": "#/$defs/sha256"},
+    "status": {"enum": ["SUCCESS", "FAILED", "BUDGET_EXCEEDED", "BLOCKED", "NOT_RUN"]},
+    "model_id": {"enum": ["constant_prevalence", "logistic_regression", "catboost", "lightgbm", "xgboost", "explainable_boosting_machine"]},
+    "run_goal": {"enum": ["trusted_preparation", "development_cv", "calibration_fit", "inference_benchmark", "independent_locked_evaluation"]},
+    "commit_sha": {"$ref": "#/$defs/sha"},
+    "source_archive_sha256": {"$ref": "#/$defs/sha256"},
+    "prepared_pack_sha256": {"$ref": "#/$defs/sha256"},
+    "split_manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "model_bundle_sha256": {"$ref": "#/$defs/sha256"},
+    "config_sha256": {"$ref": "#/$defs/sha256"},
+    "dependency_lock_sha256": {"$ref": "#/$defs/sha256"},
+    "runner_identity": {"type": "string", "minLength": 1, "maxLength": 256},
+    "started_at": {"type": "string", "format": "date-time"},
+    "completed_at": {"type": "string", "format": "date-time"},
+    "seed": {"type": "integer", "minimum": 0},
+    "cv": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "fold_count", "fold_hash", "grouping_policy", "fit_scope"],
+      "properties": {
+        "algorithm": {"const": "StratifiedGroupKFold"},
+        "fold_count": {"const": 5},
+        "fold_hash": {"$ref": "#/$defs/sha256"},
+        "grouping_policy": {"const": "canonical_full_feature_vector"},
+        "fit_scope": {"const": "training_fold_only"}
+      }
+    },
+    "preprocessing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["transform_version", "fit_scope", "imputer", "scaler"],
+      "properties": {
+        "transform_version": {"const": "gmsc-feature-pipeline-v1"},
+        "fit_scope": {"const": "training_fold_only"},
+        "imputer": {"type": "string"},
+        "scaler": {"type": "string"}
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "average_precision",
+          "roc_auc",
+          "gini",
+          "brier_score",
+          "log_loss",
+          "ece",
+          "calibration_intercept",
+          "calibration_slope"
+        ]
+      },
+      "additionalProperties": {"type": ["number", "null"]}
+    },
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "fit_split", "ece_bins"],
+      "properties": {
+        "method": {"enum": ["none", "sigmoid_platt", "isotonic"]},
+        "fit_split": {"enum": ["development_crossfit", "calibration"]},
+        "ece_bins": {"const": 15}
+      }
+    },
+    "explainability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "reference_population", "additivity_max_abs_error", "top_group_jaccard", "sign_consistency"],
+      "properties": {
+        "method": {"type": "string"},
+        "reference_population": {"const": "development_only"},
+        "additivity_max_abs_error": {"type": ["number", "null"], "minimum": 0},
+        "top_group_jaccard": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "sign_consistency": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wall_seconds", "peak_rss_bytes", "threads", "artifact_bytes"],
+      "properties": {
+        "wall_seconds": {"type": "number", "minimum": 0},
+        "peak_rss_bytes": {"type": "integer", "minimum": 0},
+        "threads": {"type": "integer", "minimum": 1},
+        "artifact_bytes": {"type": "integer", "minimum": 0},
+        "inference_p50_ms": {"type": ["number", "null"], "minimum": 0},
+        "inference_p95_ms": {"type": ["number", "null"], "minimum": 0},
+        "inference_p99_ms": {"type": ["number", "null"], "minimum": 0},
+        "rows_per_second": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "data_access": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data_zone", "holdout_labels_read", "raw_archive_read", "acl_evidence_ref"],
+      "properties": {
+        "data_zone": {"enum": ["trusted_preparation", "training_development", "calibration", "independent_locked_evaluator"]},
+        "holdout_labels_read": {"type": "boolean"},
+        "raw_archive_read": {"type": "boolean"},
+        "acl_evidence_ref": {"type": ["string", "null"]}
+      }
+    },
+    "evaluator_receipt_sha256": {"$ref": "#/$defs/sha256"}
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {"run_goal": {"const": "development_cv"}},
+        "required": ["run_goal"]
+      },
+      "then": {
+        "properties": {
+          "data_access": {
+            "properties": {
+              "data_zone": {"const": "training_development"},
+              "holdout_labels_read": {"const": false},
+              "raw_archive_read": {"const": false},
+              "acl_evidence_ref": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"run_goal": {"const": "calibration_fit"}},
+        "required": ["run_goal"]
+      },
+      "then": {
+        "properties": {
+          "data_access": {
+            "properties": {
+              "data_zone": {"const": "calibration"},
+              "holdout_labels_read": {"const": false},
+              "raw_archive_read": {"const": false},
+              "acl_evidence_ref": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"run_goal": {"const": "inference_benchmark"}},
+        "required": ["run_goal"]
+      },
+      "then": {
+        "properties": {
+          "data_access": {
+            "properties": {
+              "data_zone": {"const": "training_development"},
+              "holdout_labels_read": {"const": false},
+              "raw_archive_read": {"const": false},
+              "acl_evidence_ref": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"run_goal": {"const": "independent_locked_evaluation"}},
+        "required": ["run_goal"]
+      },
+      "then": {
+        "required": ["model_bundle_sha256", "evaluator_receipt_sha256"],
+        "properties": {
+          "data_access": {
+            "properties": {
+              "data_zone": {"const": "independent_locked_evaluator"},
+              "holdout_labels_read": {"const": true},
+              "raw_archive_read": {"const": false},
+              "acl_evidence_ref": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "run_goal": {"const": "trusted_preparation"},
+          "status": {"const": "SUCCESS"}
+        },
+        "required": ["run_goal", "status"]
+      },
+      "then": {
+        "properties": {
+          "data_access": {
+            "properties": {
+              "data_zone": {"const": "trusted_preparation"},
+              "holdout_labels_read": {"const": true},
+              "raw_archive_read": {"const": true},
+              "acl_evidence_ref": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "data_access": {
+            "properties": {"data_zone": {"const": "training_development"}},
+            "required": ["data_zone"]
+          }
+        },
+        "required": ["data_access"]
+      },
+      "then": {
+        "properties": {
+          "data_access": {
+            "properties": {
+              "holdout_labels_read": {"const": false},
+              "raw_archive_read": {"const": false},
+              "acl_evidence_ref": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "data_access": {
+            "properties": {"data_zone": {"const": "calibration"}},
+            "required": ["data_zone"]
+          }
+        },
+        "required": ["data_access"]
+      },
+      "then": {
+        "properties": {
+          "data_access": {
+            "properties": {
+              "holdout_labels_read": {"const": false},
+              "raw_archive_read": {"const": false},
+              "acl_evidence_ref": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "data_access": {
+            "properties": {"data_zone": {"const": "independent_locked_evaluator"}},
+            "required": ["data_zone"]
+          }
+        },
+        "required": ["data_access"]
+      },
+      "then": {
+        "required": ["model_bundle_sha256", "evaluator_receipt_sha256"],
+        "properties": {
+          "data_access": {
+            "properties": {
+              "holdout_labels_read": {"const": true},
+              "raw_archive_read": {"const": false},
+              "acl_evidence_ref": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{40,64}$"}
+  }
+}

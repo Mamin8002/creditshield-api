@@ -28,6 +28,20 @@ dev = [
     "pytest==9.2.0",
     "ruff==0.17.7",
 ]
+ml = [
+    "catboost==1.2.10",
+    "interpret==0.7.8",
+    "joblib==1.6.0",
+    "lightgbm==4.7.0",
+    "matplotlib==3.11.2",
+    "numpy==2.5.5",
+    "optuna==5.1.0",
+    "pandas==3.1.2",
+    "scikit-learn==1.10.0",
+    "scipy==1.18.1",
+    "shap==0.54.1",
+    "xgboost-cpu==3.4.1",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/creditshield"]

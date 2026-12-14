@@ -69,7 +69,9 @@ To delete the local database volume as well, use `docker compose down --volumes`
 
 | Command | Purpose |
 |---|---|
-| `make sync` | Install exact locked runtime and dev dependencies |
+| `make sync` | Install exact locked API runtime and dev dependencies (without optional ML toolchain) |
+| `make ml-sync` | Install the additional pinned ML research/training dependency group |
+| `make ml-env-check` | Check pinned ML package versions and six public model-family imports; does not fit models |
 | `make format` / `make format-check` | Ruff formatter |
 | `make lint` | Ruff linter |
 | `make type-check` | Strict mypy |
@@ -82,6 +84,9 @@ To delete the local database volume as well, use `docker compose down --volumes`
 | `make service-key ARGS='…'` | Protected operator issue/rotate/revoke command |
 | `make docs-check` | Required docs, Markdown links and acceptance ID baseline |
 | `make gmsc-archive-audit` | Check pinned GMSC ZIP SHA and ZIP member metadata only; does not read CSV/XLS contents or verify data-owner admission |
+| `make gmsc-model-plan-check` | Validate the frozen model experiment preregistration; does not authorize or run model training |
+| `make gmsc-bundle-check GMSC_BUNDLE_MANIFEST=…` | Verify a local model bundle manifest and component hashes; never authorizes activation |
+| `make gmsc-registry-check` | Verify the private append-log schema and SHA-256 chain; empty registry means no experiment has run |
 | `make ci` | All offline quality/unit/contract/documentation checks |
 
 PostgreSQL integration test. The supplied URL is an administrative connection with `CREATEDB` and `CREATEROLE`; the runner creates a uniquely named temporary database and removes only that database and the exact application roles it created. Because PostgreSQL roles are cluster-wide, it refuses to modify or reuse any pre-existing application role by default. Run it against a dedicated disposable PostgreSQL cluster. Only `scripts/compose_smoke.sh` opts into reusing the roles initialized inside its unique disposable Compose project; the runner verifies their full security attributes, exact memberships and matching passwords, and never alters or drops them in that mode.
@@ -118,7 +123,7 @@ Compose smoke test creates a unique disposable Compose project and removes only 
 
 ## GiveMeSomeCredit research status
 
-The current GMSC archive is locally available and its SHA-256/ZIP metadata match the technical specification. Real CSV/XLS payload access remains blocked until the data owner provides the signed admission manifest and signer trust policy (BLK-004), and the three-way raw/development/final access boundary is technically proven (BLK-005). The current shared feature transformer and grouped splitter are covered only by synthetic tests; they are not evidence of real-dataset statistics or independent evaluation. See [`docs/GMSC_DATA_PREPARATION.md`](docs/GMSC_DATA_PREPARATION.md) and [`reports/GMSC_RESEARCH.md`](reports/GMSC_RESEARCH.md).
+The current GMSC archive is locally available and its SHA-256/ZIP metadata match the technical specification. Real CSV/XLS payload access remains blocked until the data owner provides the signed admission manifest and signer trust policy (BLK-004), and the three-way raw/development/final access boundary is technically proven (BLK-005). The six model candidates, equal search budget, metrics, tolerances and evaluator policy are pre-registered in [`configs/ml/gmsc_preregistration.json`](configs/ml/gmsc_preregistration.json), pending Model Owner approval (BLK-011). The pinned ML toolchain, grouped fold manifest, binary metrics/bootstrap, private experiment registry and bundle integrity checks are ready for synthetic tests only. No estimator has been fitted and no real-dataset statistics are available. See [`docs/GMSC_DATA_PREPARATION.md`](docs/GMSC_DATA_PREPARATION.md), [`docs/GMSC_MODEL_EXPERIMENTS.md`](docs/GMSC_MODEL_EXPERIMENTS.md), [`reports/GMSC_MODEL_CARD.md`](reports/GMSC_MODEL_CARD.md) and [`reports/GMSC_MODEL_COMPARISON.md`](reports/GMSC_MODEL_COMPARISON.md).
 
 ## Scope boundaries
 

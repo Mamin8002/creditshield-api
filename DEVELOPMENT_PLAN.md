@@ -98,20 +98,20 @@ P2, P3 и P5 можно развивать параллельно после ф�
 
 Зависимость: P1/P2 и BLK-004/005 для полного обучающего прогона. До снятия блокеров допустимы только metadata-only ZIP audit, синтетические и заранее разрешённые открытые данные. Содержимое GMSC ZIP не открывать; архив не отправлять внешним сервисам.
 
-Статус на 2026-12-14: metadata-only ZIP audit реализован; `gmsc-feature-pipeline-v1` и canonical grouped 70/15/15 allocator покрыты синтетическими тестами. CSV/XLS не открывались, статистика строк/классов/пропусков/аномалий не измерялась, real packs не созданы. 5-fold development CV, physical ACL и независимый evaluator остаются незавершёнными.
+Статус на 2026-12-14: metadata-only ZIP audit реализован; `gmsc-feature-pipeline-v1`, canonical grouped 70/15/15 allocator, общий пятифолдовый `StratifiedGroupKFold` manifest, binary metrics/paired group bootstrap, private experiment registry и model-bundle integrity checker покрыты синтетическими тестами. Закреплённый ML toolchain прошёл version/import smoke. Предрегистрация `creditshield-gmsc-risk-v1` ожидает утверждения Model Owner (BLK-011); эмпирическое исследование, real split packs и обучение заблокированы BLK-004/005/011. Ни один estimator не fit-ился.
 
 Малые задачи:
 
 - P3.1 — реализовать безопасный metadata-only audit CLI с явным `--zip`/`GMSC_ZIP`, лимитами архива и allowlist файлов (payload import требует manifest gate).
 - P3.2 — сверить ZIP SHA и состав (выполнено по metadata); строки, 150 000/101 503, классы, пропуски и дубликаты — BLOCKED до допуска данных.
 - P3.3 — интерпретировать Data Dictionary; исключить индекс, `SeriousDlqin2yrs` и метаданные из признаков.
-- P3.4 — обнаружить совместные повторы и создать grouped stratified split 70/15/15 с фиксированным seed, manifest и hashes (allocator готов, real split/manifest BLOCKED).
+- P3.4 — обнаружить совместные повторы и создать grouped stratified split 70/15/15 с фиксированным seed, manifest и hashes (allocator готов; real split/manifest BLOCKED до допуска данных).
 - P3.5 — отделить trusted preparation от training/CI и independent evaluation согласно V5-09.
 - P3.6 — анализировать пропуски, `96/98`, экстремальные значения, DebtRatio при null/zero income и абляции age/dependents.
-- P3.7 — провести five-fold grouped stratified CV; fit всех трансформаций только внутри train fold.
-- P3.8 — сравнить baseline, Logistic Regression, CatBoost, LightGBM, XGBoost, EBM на одинаковых split и budget.
-- P3.9 — выбрать модель до открытия final set; оценить калибровку и финальные метрики/CI по протоколу R07.
-- P3.10 — выпустить aggregate data report и model experiment registry без строк клиентов.
+- P3.7 — провести five-fold grouped stratified CV; fold-manifest tooling и synthetic tests готовы, реальные фолды/CV и fit preprocessing остаются BLOCKED до допуска данных и approval.
+- P3.8 — сравнить constant baseline, Logistic Regression, CatBoost, LightGBM, XGBoost, EBM по `configs/ml/gmsc_preregistration.json`; запускать только после owner approval + BLK-004/005. Предрегистрация сейчас DRAFT_PENDING_MODEL_OWNER_APPROVAL.
+- P3.9 — выбрать модель по development CV, calibration split и predeclared tie-break до открытия final set; locked final один раз оценивает отдельный evaluator по R07. До этого R07/SCN-14 остаются NOT_TESTED.
+- P3.10 — выпустить aggregate data report и model experiment registry без строк клиентов (private hash-chain registry tooling готов; реальный report/records отсутствуют до разрешённого эксперимента).
 
 Критерии: воспроизводимость хешей/разбиения; final labels отсутствуют в training/working CI; нет fit на `cs-test.csv`; положительные метки и индекс исключены из feature matrix; полный model run отдельно привязан к commit/data SHA.
 

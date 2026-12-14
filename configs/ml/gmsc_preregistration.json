@@ -1,0 +1,400 @@
+{
+  "plan_id": "creditshield-gmsc-risk-v1",
+  "plan_version": 1,
+  "status": "DRAFT_PENDING_MODEL_OWNER_APPROVAL",
+  "created_at": "2026-12-14",
+  "technical_specification": "1.0-prep",
+  "acceptance_ids": [
+    "R06",
+    "R07",
+    "R14",
+    "V5-09",
+    "SCN-01",
+    "SCN-04",
+    "SCN-13",
+    "SCN-14",
+    "SCN-15",
+    "SUP-005"
+  ],
+  "approval": {
+    "model_owner": "PENDING",
+    "model_owner_approval_ref": null,
+    "data_owner_admission_manifest_sha256": null,
+    "security_owner_acl_evidence_ref": null,
+    "training_authorized": false,
+    "locked_final_evaluation_authorized": false
+  },
+  "target": {
+    "field": "SeriousDlqin2yrs",
+    "positive_label": 1,
+    "negative_label": 0,
+    "event": "serious delinquency of 90 or more days",
+    "horizon": "two years",
+    "output_semantics": "risk of the target event only; never bank approval, decline probability, or official decline reason",
+    "feature_contract": "exact ten raw fields in creditshield.domain.features.FEATURE_KEYS",
+    "excluded_from_features": [
+      "SeriousDlqin2yrs",
+      "Unnamed: 0",
+      "all row indexes",
+      "split labels",
+      "bank decision metadata",
+      "post-outcome fields"
+    ]
+  },
+  "data_policy": {
+    "source_archive_sha256": "e7fab05b971f058cbf73df3839bae2e16ae366de41c142c55064344c0b9ccac8",
+    "training_member": "cs-training.csv",
+    "inference_only_member": "cs-test.csv",
+    "dictionary_member": "Data Dictionary.xls",
+    "submission_example_member": "sampleEntry.csv",
+    "payload_access_status": "BLOCKED_BY_BLK_004_AND_BLK_005",
+    "permitted_now": [
+      "archive SHA-256 and ZIP central-directory metadata",
+      "synthetic fixtures for tests",
+      "code and preregistration review"
+    ],
+    "prohibited_now": [
+      "opening or extracting any CSV/XLS member",
+      "computing real row/class/missingness/anomaly statistics",
+      "creating real split packs",
+      "training or tuning on GMSC",
+      "opening locked final labels"
+    ],
+    "cs_test_policy": "schema and inference only after admission; never fit preprocessing or compute quality metrics"
+  },
+  "split": {
+    "ratios": {
+      "development": 0.7,
+      "calibration": 0.15,
+      "locked_final": 0.15
+    },
+    "seed": 7331,
+    "group_key": "canonical numeric representation of the complete ten-feature vector",
+    "raw_and_canonical_duplicate_metrics": true,
+    "require_zero_raw_and_canonical_cross_split_overlap": true,
+    "grouping_sensitivity_analysis_required_before_freeze": true,
+    "borrower_or_temporal_independence_claim": false,
+    "development_cv": {
+      "algorithm": "StratifiedGroupKFold",
+      "n_splits": 5,
+      "shuffle": true,
+      "seed": 7331,
+      "same_fold_assignments_for_all_model_families": true,
+      "aggregation": "unweighted mean of the five fold-level Average Precision values",
+      "estimate_interpretation": "development CV is used for model selection and is selection-optimistic after tuning; independent performance is estimated only once by the locked evaluator",
+      "training_preprocessing_fit_scope": "training fold only",
+      "validation_prevalence": "natural; no resampling or reweighting of validation folds"
+    },
+    "fail_closed": [
+      "no row-level fallback if group splitting fails",
+      "fail if any split is empty or lacks either class",
+      "fail if any raw or canonical duplicate vector crosses splits",
+      "fail if target, index, or split indicator enters the feature matrix"
+    ]
+  },
+  "candidate_models": [
+    {
+      "id": "constant_prevalence",
+      "name": "Constant prior baseline",
+      "tuning_trials": 0,
+      "purpose": "predict the positive prevalence observed in each training fold"
+    },
+    {
+      "id": "logistic_regression",
+      "name": "Regularized Logistic Regression",
+      "tuning_trials": 20,
+      "search_space": {
+        "C": "log-uniform [0.0001, 100]",
+        "penalty": ["l2"],
+        "class_weight": [null],
+        "solver": ["lbfgs"]
+      }
+    },
+    {
+      "id": "catboost",
+      "name": "CatBoost",
+      "tuning_trials": 20,
+      "search_space": {
+        "iterations": "integer [300, 1000]",
+        "depth": "integer [4, 8]",
+        "learning_rate": "log-uniform [0.015, 0.12]",
+        "l2_leaf_reg": "log-uniform [1, 20]",
+        "random_strength": "uniform [0, 1]",
+        "rsm": "uniform [0.7, 1.0]",
+        "auto_class_weights": [null]
+      }
+    },
+    {
+      "id": "lightgbm",
+      "name": "LightGBM",
+      "tuning_trials": 20,
+      "search_space": {
+        "n_estimators": "integer [300, 1000]",
+        "learning_rate": "log-uniform [0.01, 0.08]",
+        "num_leaves": "integer [7, 31]",
+        "max_depth": "integer [3, 8]",
+        "min_child_samples": "integer [40, 300]",
+        "reg_alpha": "uniform [0, 5]",
+        "reg_lambda": "log-uniform [1, 20]",
+        "feature_fraction": "uniform [0.7, 1.0]",
+        "bagging_fraction": "uniform [0.7, 1.0]",
+        "max_bin": 63,
+        "class_weight": [null]
+      }
+    },
+    {
+      "id": "xgboost",
+      "name": "XGBoost",
+      "tuning_trials": 20,
+      "search_space": {
+        "n_estimators": "integer [300, 1000]",
+        "learning_rate": "log-uniform [0.01, 0.08]",
+        "max_depth": "integer [2, 6]",
+        "min_child_weight": "log-uniform [1, 20]",
+        "subsample": "uniform [0.7, 1.0]",
+        "colsample_bytree": "uniform [0.7, 1.0]",
+        "reg_alpha": "uniform [0, 5]",
+        "reg_lambda": "log-uniform [1, 20]",
+        "gamma": "uniform [0, 5]",
+        "tree_method": "hist",
+        "scale_pos_weight": 1
+      }
+    },
+    {
+      "id": "explainable_boosting_machine",
+      "name": "Explainable Boosting Machine",
+      "tuning_trials": 20,
+      "search_space": {
+        "max_bins": "integer [64, 256]",
+        "max_leaves": "integer [2, 4]",
+        "learning_rate": "log-uniform [0.01, 0.1]",
+        "interactions": "integer [0, 8]",
+        "outer_bags": "integer [8, 16]",
+        "min_samples_leaf": "integer [2, 10]",
+        "class_weight": [null],
+        "internal_validation": "disabled; all stopping/selection must stay inside the external training fold"
+      }
+    }
+  ],
+  "search": {
+    "sampler": "Optuna TPESampler",
+    "seed": 7331,
+    "startup_trials_per_family": 8,
+    "trials_per_tuned_family": 20,
+    "folds_per_trial": 5,
+    "maximum_tuned_configurations": 100,
+    "maximum_cv_model_fits": 500,
+    "objective": "mean average precision over the five fixed grouped validation folds",
+    "trial_pruning": "disabled in v1 to preserve equal evaluation count across families",
+    "early_stopping": "must not inspect the external validation fold; fixed n_estimators/iterations are tuned instead",
+    "class_imbalance": "retain natural row prevalence; no over/under-sampling and no class reweighting in v1",
+    "failed_trial_policy": "record error and consume the trial budget; no unreported replacement"
+  },
+  "preprocessing": {
+    "shared_transform": "gmsc-feature-pipeline-v1",
+    "imputation": "median fitted only on the current training fold; never replace missing income/dependents with zero",
+    "missing_indicators": "preserve explicit indicators from the shared transform",
+    "scaling": "standard scaling fitted only on current training fold for Logistic Regression only",
+    "trees": "no scaling",
+    "clipping": "disabled; ratios above 1 and extreme values remain visible to model/data-quality diagnostics",
+    "96_98": "keep explicit indicators and treat these delinquency numeric values as unresolved/missing, not literal counts",
+    "sampling": "none",
+    "fit_scope": "all learned preprocessing is fitted within each training fold only"
+  },
+  "calibration": {
+    "methods": ["none", "sigmoid_platt", "isotonic"],
+    "selection_data": "development only, using cross-fitted out-of-fold predictions",
+    "selection_metric": "lowest cross-fitted log loss, subject to Brier/ECE constraints",
+    "tie_rule": "prefer no calibration, then sigmoid over isotonic unless the more complex method improves Brier by at least 0.001 or log loss by at least 0.005 without violating AP tolerance",
+    "isotonic_minimum_fit_rows": 10000,
+    "isotonic_minimum_positive_rows": 500,
+    "crossfit_guardrails": {
+      "maximum_ap_decrease_vs_no_calibration_absolute": 0.001,
+      "maximum_brier_increase_vs_no_calibration_absolute": 0.002,
+      "maximum_ece": 0.02
+    },
+    "final_calibrator_fit_data": "calibration split only, after base-model and calibrator method freeze",
+    "locked_final_use": "one-time independent evaluation only; never fit or select calibrator"
+  },
+  "metrics": {
+    "primary": {
+      "name": "Average Precision (AP)",
+      "definition": "sklearn average_precision_score; do not substitute trapezoidal area under the precision-recall curve"
+    },
+    "secondary": [
+      "ROC-AUC",
+      "Gini = 2 * ROC-AUC - 1",
+      "Brier Score",
+      "Log Loss",
+      "ECE",
+      "calibration intercept and slope",
+      "precision-recall curve and ROC curve"
+    ],
+    "ece": {
+      "method": "15 equal-frequency bins; weighted absolute difference between mean predicted probability and observed event frequency",
+      "report_bin_counts": true,
+      "quantile_ties": "merge duplicate bin edges; report the actual number of non-empty bins"
+    },
+    "confidence_intervals": {
+      "level": 0.95,
+      "method": "paired percentile bootstrap over canonical duplicate-vector groups",
+      "replicates": 2000,
+      "seed": 20261214,
+      "paired_comparison": "use identical resampled canonical groups for all candidate models and paired metric differences",
+      "interpretation_limit": "groups are feature-vector clusters, not verified borrower identities; intervals are not person-cluster or temporal confidence intervals"
+    }
+  },
+  "selection_rule": {
+    "minimum_improvement_over_constant_ap_absolute": 0.005,
+    "minimum_improvement_over_logistic_ap_absolute_for_complex_model": 0.002,
+    "ap_tie_band_absolute": 0.002,
+    "maximum_cv_fold_ap_standard_deviation": 0.015,
+    "maximum_roc_auc_shortfall_from_best_absolute": 0.01,
+    "maximum_brier_shortfall_vs_calibrated_logistic_absolute": 0.002,
+    "maximum_log_loss_shortfall_vs_calibrated_logistic_absolute": 0.01,
+    "maximum_ece": 0.02,
+    "cv_performance_role": "selection signal only; not an unbiased performance estimate after hyperparameter search",
+    "tie_break_complexity_order": [
+      "logistic_regression",
+      "explainable_boosting_machine",
+      "catboost",
+      "lightgbm",
+      "xgboost"
+    ],
+    "rule": "first exclude models failing calibration/stability constraints; among remaining models select highest development CV AP; within the AP tie band prefer the simplest model in the declared order; no candidate is selected if it fails minimum improvement over constant baseline",
+    "final_set": "must not be used to select a different candidate; if the frozen candidate fails final tolerances, report failure and require a new independent set after any change"
+  },
+  "final_evaluation_tolerances": {
+    "minimum_ap_gain_over_development_prior_baseline_absolute": 0.005,
+    "paired_group_bootstrap_ap_difference_ci_lower_bound_vs_prior": 0.0,
+    "maximum_brier_increase_vs_development_prior_baseline": 0.0,
+    "maximum_log_loss_increase_vs_development_prior_baseline": 0.0,
+    "maximum_ece": 0.03,
+    "development_to_final_metric_delta": "report as generalization gap only; do not use to choose another candidate",
+    "confidence_interval_must_be_reported": true,
+    "failure_action": "reject the frozen candidate; do not tune or select a runner-up using locked results"
+  },
+  "stability_and_explainability": {
+    "attribution_scale": "raw model margin/logit; never claim additive calibrated probabilities for nonlinear calibrators",
+    "additivity_absolute_tolerance": 0.00001,
+    "maximum_customer_visible_risk_groups": 3,
+    "top_group_jaccard_minimum": 0.6,
+    "sign_consistency_minimum": 0.8,
+    "unstable_groups": "suppress; do not fill to reach three",
+    "age_and_dependents": "run predeclared ablations; never present age or dependents as a borrower deficiency and never recommend changing them",
+    "feature_ablations": [
+      "full model",
+      "without age and age-derived flags",
+      "without NumberOfDependents and missingness flag",
+      "without both age and dependents"
+    ]
+  },
+  "subgroup_analysis": {
+    "age_bins": ["age=0 anomaly", "18-24", "25-34", "35-44", "45-54", "55-64", "65+"],
+    "dependents_bins": ["0", "1", "2", "3+", "missing"],
+    "additional_slices": [
+      "MonthlyIncome missing vs observed",
+      "MonthlyIncome zero vs positive",
+      "DebtRatio with income missing/zero/positive",
+      "96/98 indicator present vs absent"
+    ],
+    "minimum_rows_for_metric_reporting": 500,
+    "minimum_positive_rows_for_metric_reporting": 30,
+    "minimum_canonical_groups_for_metric_reporting": 30,
+    "small_groups": "report as insufficient sample; no inferential or fairness conclusion",
+    "multiplicity": "subgroup results are descriptive; no unplanned significance claims or ranking of groups",
+    "metrics": ["rows", "positive prevalence", "AP", "ROC-AUC", "Brier", "Log Loss", "ECE"],
+    "prohibition": "no subgroup result may be represented as a bank approval or denial rule"
+  },
+  "resource_budget": {
+    "reference_runner": "local Ubuntu 26.04, Intel Core i9-13900HK, 20 logical CPUs, 14 GiB RAM reported",
+    "training_execution": "CPU only, sequential model families, one trial at a time",
+    "threads_per_fit": 2,
+    "max_process_rss_gib": 3.0,
+    "max_wall_clock_minutes_total": 150,
+    "max_wall_clock_minutes_per_family": 30,
+    "gpu": false,
+    "budget_exceeded_policy": "stop safely, preserve partial registry with BUDGET_EXCEEDED; do not silently reduce folds/trials or claim a full comparison"
+  },
+  "inference_benchmark": {
+    "data_scope": "fixed deterministic 20000-row sample from development features only; no labels used",
+    "warmup_rows": 1000,
+    "repetitions": 5,
+    "threads": 1,
+    "report": ["load time", "p50 latency", "p95 latency", "p99 latency", "rows per second", "peak RSS", "serialized bundle size"]
+  },
+  "independent_evaluation": {
+    "evaluator_identity": "separate approved identity/process; not training user or CI identity",
+    "access": "read-only locked-final pack only after R07 approval",
+    "preconditions": [
+      "BLK-004 signed archive admission and authorized signer verification passed",
+      "BLK-005 physical ACL/mount/credential isolation and negative-read tests passed",
+      "R07 preregistration approval recorded",
+      "data/split/model/config/dependency hashes frozen",
+      "candidate and calibrator frozen; no outstanding tuning"
+    ],
+    "receipt_fields": [
+      "plan_sha256",
+      "commit_sha",
+      "source_archive_sha256",
+      "prepared_pack_sha256",
+      "split_manifest_sha256",
+      "model_bundle_sha256",
+      "config_sha256",
+      "dependency_lock_sha256",
+      "goal",
+      "runner_identity",
+      "started_at",
+      "completed_at"
+    ],
+    "report": "aggregate metrics and confidence intervals only; no row-level predictions, labels or examples",
+    "repeat_policy": "same locked set and same frozen plan is one evaluation; tuning after viewing aggregate output invalidates the lock and requires a new independent set"
+  },
+  "experiment_artifacts": {
+    "root": "artifacts/experiments/creditshield-gmsc-risk-v1/",
+    "registry": "registry.jsonl",
+    "required_bundle_files": [
+      "model",
+      "fold-fitted preprocessing pipeline",
+      "calibrator",
+      "feature contract and exact order",
+      "explainer configuration and reference population manifest",
+      "training configuration",
+      "dependency lock snapshot",
+      "data/split manifests and hashes",
+      "model card",
+      "comparison report",
+      "evaluator receipt if and only if independently run"
+    ],
+    "git_policy": "never commit raw/prepared data, labels, fitted models, serialized calibrators, predictions, logs or private evaluator outputs"
+  },
+  "ml_toolchain": {
+    "python": ">=3.12,<3.13",
+    "dependency_group": "ml",
+    "uv_lock_sha256": "3bd8914087f6116f4801ecf08d02954e0f3b0ad5bdf837bd6397727a41a703cd",
+    "distributions": {
+      "catboost": "1.2.10",
+      "interpret": "0.7.8",
+      "joblib": "1.6.0",
+      "lightgbm": "4.7.0",
+      "matplotlib": "3.11.2",
+      "numpy": "2.5.5",
+      "optuna": "5.1.0",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.10.0",
+      "scipy": "1.18.1",
+      "shap": "0.54.1",
+      "xgboost-cpu": "3.4.1"
+    },
+    "xgboost_import_module": "xgboost",
+    "training_device": "CPU"
+  },
+  "current_execution_status": {
+    "training": "BLOCKED",
+    "hyperparameter_search": "NOT_STARTED",
+    "calibration": "NOT_STARTED",
+    "locked_final_evaluation": "PROHIBITED",
+    "reason": ["BLK-004", "BLK-005", "BLK-011"],
+    "ml_dependencies": "LOCKED_AND_IMPORT_SMOKE_PASSED"
+  }
+}

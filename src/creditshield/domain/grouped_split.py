@@ -113,6 +113,26 @@ def _row_tokens(row: Mapping[str, object], keys: Sequence[str]) -> tuple[str | N
     return tuple(tokens)
 
 
+def canonical_feature_group_ids(
+    records: Sequence[Mapping[str, object]],
+) -> tuple[str, ...]:
+    """Return opaque SHA-256 group IDs for complete canonical feature vectors.
+
+    The digest excludes target and any source row index. It can therefore be
+    stored in experiment metadata without persisting raw feature values.
+    Equal numeric vectors (including lexical forms such as 0.94/0.940) receive
+    the same group ID.
+    """
+
+    result: list[str] = []
+    for row in records:
+        raw = _row_tokens(row, FEATURE_KEYS)
+        canonical = tuple(_canonical_number(token) for token in raw)
+        payload = json.dumps(canonical, ensure_ascii=False, separators=(",", ":"))
+        result.append(hashlib.sha256(payload.encode("utf-8")).hexdigest())
+    return tuple(result)
+
+
 def _target(row: Mapping[str, object]) -> int:
     value = row.get(TARGET_KEY)
     if isinstance(value, bool) or not isinstance(value, str | int) or value not in ("0", "1", 0, 1):
