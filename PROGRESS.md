@@ -1,6 +1,6 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-14 21:17 (+05:00). Этап 04 опубликован и проверен. P3 tooling закоммичен локально: `a39388e3c22e03b1072fa21cb1f1665c5a9d8b67` (`feat: add gated GMSC experiment tooling`), push и GitHub CI exact SHA ожидают выполнения. Добавлены общий пятифолдовый grouped CV manifest, binary metrics/paired group bootstrap, private experiment registry, bundle integrity checker, preregistration и pinned ML toolchain. Найдено и исправлено расхождение Log Loss с `scikit-learn`; полный `make ci` (208 unit + 55 contract), 1 310 randomized parity cases и Compose/PostgreSQL E2E прошли. Реальный GMSC payload остаётся закрыт по BLK-004/005; training authorization ожидает BLK-011.
+Последнее обновление: 2026-12-14 21:20 (+05:00). Этап 04 опубликован и проверен. P3 tooling опубликован commits `a39388e3c22e03b1072fa21cb1f1665c5a9d8b67` и `ca47733eaaa5f05ab60ee714f9e77528295a928d`; remote SHA подтверждён. GitHub Actions run `49332970622` завершился `success` на точном SHA `ca47733eaaa5f05ab60ee714f9e77528295a928d`, все три jobs успешны. Добавлены общий пятифолдовый grouped CV manifest, binary metrics/paired group bootstrap, private experiment registry, bundle integrity checker, preregistration и pinned ML toolchain. Найдено и исправлено расхождение Log Loss с `scikit-learn`; полный `make ci` (208 unit + 55 contract), 1 310 randomized parity cases и Compose/PostgreSQL E2E прошли. Реальный GMSC payload остаётся закрыт по BLK-004/005; training authorization ожидает BLK-011.
 
 ## Текущее состояние
 
@@ -15,7 +15,7 @@
 
 **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`).
 **P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
-**Последний опубликованный HEAD на начало текущей сессии:** `676948325902b8441969aa1a3b016326528195c2`. **Текущий локальный HEAD:** `a39388e3c22e03b1072fa21cb1f1665c5a9d8b67`; commit создан с требуемой identity, рабочее дерево чистое, push и CI exact SHA ожидают завершения.
+**Последний опубликованный HEAD на начало текущей сессии:** `676948325902b8441969aa1a3b016326528195c2`. **Текущий опубликованный HEAD перед записью handoff:** `ca47733eaaa5f05ab60ee714f9e77528295a928d`; remote совпадает, рабочее дерево чистое, GitHub Actions run `49332970622` — success на exact SHA.
 Author/committer следующих коммитов: `mamin8002 <mamin8002@yandex.ru>`. Отдельного `main` нет; PR пока не создавался.
 
 ## Этап 05/P3 — GiveMeSomeCredit (частичная подготовка; реальный payload закрыт)
