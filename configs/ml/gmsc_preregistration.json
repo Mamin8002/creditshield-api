@@ -17,8 +17,16 @@
     "SUP-005"
   ],
   "approval": {
-    "model_owner": "PENDING",
+    "model_owner": "PENDING_EXTERNAL_MODEL_OWNER",
     "model_owner_approval_ref": null,
+    "project_owner_authorization": {
+      "status": "APPROVED_BY_USER",
+      "scope": "LOCAL_HACKATHON_RESEARCH_ONLY",
+      "evidence_ref": "user-confirmed-hackathon-data-permission-2026-12-14",
+      "commercial_use": false,
+      "bank_decision_use": false,
+      "locked_final_evaluation": "USER_AUTHORIZED_ONE_TIME_AFTER_FREEZE"
+    },
     "data_owner_admission_manifest_sha256": null,
     "security_owner_acl_evidence_ref": null,
     "training_authorized": false,
@@ -54,11 +62,11 @@
       "code and preregistration review"
     ],
     "prohibited_now": [
-      "opening or extracting any CSV/XLS member",
-      "computing real row/class/missingness/anomaly statistics",
-      "creating real split packs",
-      "training or tuning on GMSC",
-      "opening locked final labels"
+      "using the dataset for commercial or production bank decisions",
+      "describing the model as a probability of bank rejection or an official refusal reason",
+      "training or tuning on the locked final split",
+      "using cs-test.csv for fitting, calibration or quality metrics",
+      "changing the frozen plan or selecting a runner-up after locked-final results"
     ],
     "cs_test_policy": "schema and inference only after admission; never fit preprocessing or compute quality metrics"
   },
@@ -169,10 +177,12 @@
         "max_leaves": "integer [2, 4]",
         "learning_rate": "log-uniform [0.01, 0.1]",
         "interactions": "integer [0, 8]",
-        "outer_bags": "integer [8, 16]",
         "min_samples_leaf": "integer [2, 10]",
+        "outer_bags_fixed": 1,
+        "max_rounds_fixed": 500,
         "class_weight": [null],
-        "internal_validation": "disabled; all stopping/selection must stay inside the external training fold"
+        "internal_validation": "disabled",
+        "early_stopping_rounds_fixed": 0
       }
     }
   ],
@@ -204,8 +214,8 @@
   "calibration": {
     "methods": ["none", "sigmoid_platt", "isotonic"],
     "selection_data": "development only, using cross-fitted out-of-fold predictions",
-    "selection_metric": "lowest cross-fitted log loss, subject to Brier/ECE constraints",
-    "tie_rule": "prefer no calibration, then sigmoid over isotonic unless the more complex method improves Brier by at least 0.001 or log loss by at least 0.005 without violating AP tolerance",
+    "selection_metric": "lowest cross-fitted log loss subject to AP decrease <= 0.001, Brier increase <= 0.002, and ECE <= 0.02 versus no calibration",
+    "tie_rule": "prefer the simpler method; select a more complex method when log loss improves by at least 0.005, or when log loss is no worse than 0.005 above the current simpler method and Brier improves by at least 0.001",
     "isotonic_minimum_fit_rows": 10000,
     "isotonic_minimum_positive_rows": 500,
     "crossfit_guardrails": {
@@ -326,6 +336,15 @@
   "independent_evaluation": {
     "evaluator_identity": "separate approved identity/process; not training user or CI identity",
     "access": "read-only locked-final pack only after R07 approval",
+    "local_hackathon_preconditions": [
+      "project owner has explicitly authorized one local evaluation after candidate and calibrator freeze",
+      "training and tuning processes never mount calibration or locked-final during search",
+      "calibration fitting runs only after candidate/calibrator method selection is frozen and has no locked-final mount",
+      "independent evaluator runs under a distinct unprivileged UID and process",
+      "evaluator mounts only the frozen model bundle and read-only locked-final pack; it has no source archive, development or calibration mount",
+      "evaluator emits aggregate metrics and a receipt only; it does not persist row-level predictions or labels",
+      "any post-evaluation model change requires a new untouched independent set"
+    ],
     "preconditions": [
       "BLK-004 signed archive admission and authorized signer verification passed",
       "BLK-005 physical ACL/mount/credential isolation and negative-read tests passed",
@@ -371,7 +390,7 @@
   "ml_toolchain": {
     "python": ">=3.12,<3.13",
     "dependency_group": "ml",
-    "uv_lock_sha256": "3bd8914087f6116f4801ecf08d02954e0f3b0ad5bdf837bd6397727a41a703cd",
+      "uv_lock_sha256": "56be3938ed47e1cda71749884a4805d1dc4477e935d64af92cd5c5a42d0e1e0b",
     "distributions": {
       "catboost": "1.2.10",
       "interpret": "0.7.8",
@@ -384,17 +403,18 @@
       "scikit-learn": "1.10.0",
       "scipy": "1.18.1",
       "shap": "0.54.1",
-      "xgboost-cpu": "3.4.1"
+      "xgboost-cpu": "3.4.1",
+      "xlrd": "2.0.2"
     },
     "xgboost_import_module": "xgboost",
     "training_device": "CPU"
   },
   "current_execution_status": {
-    "training": "BLOCKED",
+    "training": "BLOCKED_PENDING_BLK_004_005_011",
     "hyperparameter_search": "NOT_STARTED",
     "calibration": "NOT_STARTED",
-    "locked_final_evaluation": "PROHIBITED",
-    "reason": ["BLK-004", "BLK-005", "BLK-011"],
+    "locked_final_evaluation": "NOT_AUTHORIZED_PENDING_BLK_004_005_011_AND_R07",
+    "reason": ["Data Owner signed admission, Security Owner physical isolation evidence, and Model Owner approval are all required before payload access or training"],
     "ml_dependencies": "LOCKED_AND_IMPORT_SMOKE_PASSED"
   }
 }

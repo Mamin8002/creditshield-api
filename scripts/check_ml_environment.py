@@ -17,6 +17,7 @@ EXPECTED = {
     "scipy": "1.18.1",
     "shap": "0.54.1",
     "xgboost-cpu": "3.4.1",
+    "xlrd": "2.0.2",
 }
 
 

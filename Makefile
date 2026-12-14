@@ -1,4 +1,4 @@
-.PHONY: help sync ml-sync ml-env-check lock format format-check lint type-check test-core test-contract test-postgres test-e2e docs-check contract-check worker-check gmsc-archive-audit gmsc-model-plan-check gmsc-bundle-check gmsc-registry-check db-upgrade db-check db-current service-key ci compose-up compose-down
+.PHONY: help sync ml-sync ml-env-check lock format format-check lint type-check test-core test-ml test-contract test-postgres test-e2e docs-check contract-check worker-check gmsc-archive-audit gmsc-model-plan-check gmsc-bundle-check gmsc-registry-check db-upgrade db-check db-current service-key ci compose-up compose-down
 
 UV ?= uv
 PYTHON ?= 3.12
@@ -16,6 +16,7 @@ help:
 	  'lint             Run Ruff lint checks' \
 	  'type-check       Run strict mypy checks' \
 	  'test-core        Run offline unit and architecture tests' \
+	  'test-ml          Run synthetic ML model and fold-isolation smoke tests' \
 	  'test-contract    Validate the static OpenAPI contract and feature schema' \
 	  'test-postgres    Run integration checks against a real PostgreSQL URL' \
 	  'test-e2e         Build and smoke-test the local Compose services' \
@@ -57,6 +58,9 @@ type-check:
 
 test-core:
 	$(UV) run --frozen pytest -q tests/unit
+
+test-ml:
+	$(UV) run --frozen --group ml pytest -q tests/ml
 
 test-contract:
 	$(UV) run --frozen python scripts/generate_openapi.py --check
@@ -103,7 +107,7 @@ gmsc-bundle-check:
 gmsc-registry-check:
 	$(UV) run --frozen python scripts/check_gmsc_experiment_registry.py
 
-ci: format-check lint type-check test-core test-contract docs-check worker-check gmsc-model-plan-check gmsc-registry-check
+ci: format-check lint type-check test-core test-ml test-contract docs-check worker-check gmsc-model-plan-check gmsc-registry-check
 	@echo 'Local offline CI checks passed. PostgreSQL/Compose E2E are separate gates.'
 
 compose-up:

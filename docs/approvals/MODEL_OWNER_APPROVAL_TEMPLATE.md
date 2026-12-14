@@ -7,7 +7,7 @@
 - Plan ID: `creditshield-gmsc-risk-v1`
 - Версия: `1`
 - Файл: `configs/ml/gmsc_preregistration.json`
-- SHA-256 на 2026-12-14: `412137d2ce5bdf33840ce10d4c4f5ee431bac129efa2b2a548ff6d85c10a3636`
+- SHA-256 на 2026-12-14: `1c3548c464b038c101183354461bbdeacb4c9a787a7fa559ec49f5c5654599b6`
 - Проверочная команда: `make gmsc-model-plan-check`
 - Техническая спецификация: `docs/TECHNICAL_SPECIFICATION.md` §8.1–8.5
 - Acceptance: `R06`, `R07`, `R14`, `V5-09`, `SCN-01`, `SCN-04`, `SCN-13`, `SCN-14`, `SCN-15`, `SUP-005`
@@ -59,8 +59,8 @@ Tie-break order: LR → EBM → CatBoost → LightGBM → XGBoost. Если ни
 ## 6. Calibration protocol
 
 - Сравниваемые методы: none, sigmoid/Platt, isotonic.
-- Selection: cross-fitted OOF predictions; метод выбирается по Log Loss при выполнении Brier/ECE constraints.
-- Simplicity rule: при улучшении менее `0.001` Brier и `0.005` Log Loss выбрать более простой метод: none → sigmoid → isotonic.
+- Selection: cross-fitted OOF predictions; Log Loss — основной критерий. Допуск относительно none: AP decrease ≤ `0.001`, Brier increase ≤ `0.002`, ECE ≤ `0.02`.
+- Simplicity rule: выбирать более сложный метод при Log Loss improvement ≥ `0.005`; при Log Loss не хуже текущего простого метода более чем на `0.005` допускается Brier improvement ≥ `0.001`. Иначе оставить более простой метод: none → sigmoid → isotonic.
 - Isotonic допустим только при `>=10 000` fit rows и `>=500` positives.
 - После freeze base model/calibrator: base estimator fit на development; выбранный calibrator fit на calibration split.
 - Locked-final никогда не используется для fit или выбора calibrator.

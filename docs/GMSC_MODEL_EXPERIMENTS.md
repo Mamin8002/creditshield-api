@@ -3,7 +3,7 @@
 **Plan:** `creditshield-gmsc-risk-v1`
 **Статус:** `DRAFT_PENDING_MODEL_OWNER_APPROVAL`
 **Acceptance:** R06, R07, R14, V5-09, SCN-01, SCN-04, SCN-13, SCN-14, SCN-15, SUP-005
-**Ограничение:** обучение запрещено до снятия BLK-004/BLK-005 и утверждения R07 (BLK-011).
+**Ограничение:** обработка payload и обучение запрещены до закрытия BLK-004, BLK-005 и BLK-011.
 
 ## 1. Назначение
 
@@ -13,7 +13,7 @@
 
 ## 2. Доступ к данным и запрет запуска
 
-На 2026-12-14 BLK-004 и BLK-005 остаются открытыми. Подписанный owner admission manifest/trust policy отсутствует; техническая физическая изоляция трёх trust zones не доказана. CSV/XLS payload не открывался. Поэтому реальные статистики, CV, обучение, поиск параметров, fit калибратора и финальная оценка не проводились и не должны запускаться.
+На 2026-12-14 BLK-004, BLK-005 и BLK-011 остаются открытыми. Подписанный Data Owner admission manifest отсутствует; физическая изоляция трёх trust zones и независимые negative ACL tests не доказаны; точная предрегистрация не утверждена Model Owner. Проектное согласие на локальное hackathon исследование не заменяет эти три подтверждения. CSV/XLS payload не открывался. Поэтому реальные статистики, split packs, CV, обучение, поиск параметров, fit калибратора и финальная оценка не проводились и не должны запускаться.
 
 Условия для первой реальной training-команды:
 
@@ -21,6 +21,8 @@
 2. BLK-005: trusted preparation создаёт immutable development/calibration и locked-final packs с цепочкой source/member/pack hashes; training CI не имеет mount, credentials или filesystem/network path к raw ZIP и final labels; negative ACL tests действительно блокируют чтение.
 3. BLK-011: Model Owner утверждает эту предрегистрацию, baseline, tolerances, калибровку, критерии freeze и независимого evaluator.
 4. ML dependencies закреплены в отдельной optional-группе `ml` и `uv.lock`; SHA lockfile и версии библиотек входят в run manifest. Текущий import smoke проверяет публичные классы, но не запускает fit и не доказывает готовность к обучению на реальном pack.
+
+`scripts/prepare_gmsc_data.py` и training runner fail-closed проверяют статус плана и все три внешние evidence references до чтения payload/pack. Read-only JSON с описанием mounts проверяется на целостность и соответствие профилю, но его поля являются декларативными и сами по себе не доказывают mount/ACL/credential isolation. Режимы файлов и каталогов `0400/0444/0700` также не доказывают физическое разделение процессов и хранилищ. BLK-005 требует независимых evidence и negative tests на целевой среде.
 
 Наличие CLI, `training_authorized=false` или защитного Python-флага само по себе не является ACL. Реальное обучение запускается только в отдельной разрешённой training zone.
 
@@ -65,7 +67,7 @@ Development CV model selection использует primary AP. Предвари
 
 ## 7. Калибровка
 
-Сравнить none, sigmoid/Platt и isotonic на development cross-fitted OOF predictions: calibrator fit на OOF predictions остальных фолдов, оценка — на отложенном фолде. Метод выбирается по cross-fitted Log Loss при выполнении Brier/ECE constraints. При улучшении менее 0.001 Brier и 0.005 Log Loss выбирается более простой метод: no calibration, затем sigmoid, затем isotonic. Isotonic не допускается при менее 10 000 fit rows или 500 positives.
+Сравнить none, sigmoid/Platt и isotonic на development cross-fitted OOF predictions: calibrator fit на OOF predictions остальных фолдов, оценка — на отложенном фолде. Log Loss — основной критерий; кандидат допускается только при снижении AP не более чем на 0.001, росте Brier не более чем на 0.002 и ECE не выше 0.02 относительно no-calibration baseline. Выбирается метод с наименьшим cross-fitted Log Loss. Более сложный метод допускается при улучшении Log Loss минимум на 0.005; при разнице Log Loss в пределах 0.005 в худшую сторону он может быть выбран только при улучшении Brier минимум на 0.001. Иначе сохраняется более простой метод в порядке none → sigmoid → isotonic. Isotonic не допускается при менее 10 000 fit rows или 500 positives.
 
 После freeze base model и calibrator method финальный base estimator fit-ится на development, выбранный calibrator fit-ится на calibration split. Locked-final не используется для fit или выбора calibrator. Не подбирается approval/denial threshold.
 

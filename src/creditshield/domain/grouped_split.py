@@ -84,7 +84,7 @@ class GroupedSplitResult:
 
 
 def _canonical_number(token: str | None) -> str | None:
-    if token is None or token.strip() == "":
+    if token is None or token.strip().upper() in {"", "NA"}:
         return None
     try:
         number = Decimal(token.strip())
@@ -169,6 +169,8 @@ def _assignment_cost(
 def check_split_leakage(
     records: Sequence[Mapping[str, object]],
     split_indices: Mapping[str, Sequence[int]],
+    *,
+    allow_canonical_crossings: bool = False,
 ) -> LeakageStats:
     """Assert row, raw-vector and canonical-vector disjointness across splits."""
 
@@ -201,7 +203,7 @@ def check_split_leakage(
 
     raw_crossings = sum(len(split_names) > 1 for split_names in raw_owners.values())
     canonical_crossings = sum(len(split_names) > 1 for split_names in canonical_owners.values())
-    if raw_crossings or canonical_crossings:
+    if raw_crossings or (canonical_crossings and not allow_canonical_crossings):
         raise ValueError("raw or canonical duplicate feature vectors cross data splits")
     return LeakageStats(
         raw_vectors_crossing_splits=raw_crossings,
@@ -216,14 +218,21 @@ def grouped_stratified_split(
     *,
     seed: int,
     ratios: tuple[float, float, float] = DEFAULT_SPLIT_RATIOS,
+    grouping_policy: str = "canonical",
 ) -> GroupedSplitResult:
     """Group canonical duplicate vectors, then allocate groups by class counts.
 
     Input records must contain the ten raw feature tokens and the binary target.
     The unnamed source index is intentionally ignored. Raw lexical duplicates
     and canonical numeric duplicates are measured separately. Groups are built
-    on canonical vectors, so neither kind of duplicate can cross a split.
+    on canonical vectors by default, so neither kind of duplicate can cross a
+    split. ``grouping_policy="raw"`` exists only for preregistered sensitivity
+    analysis; it preserves exact raw-token groups and reports canonical
+    duplicates which cross between splits instead of raising.
     """
+
+    if grouping_policy not in {"raw", "canonical"}:
+        raise ValueError("grouping_policy must be 'raw' or 'canonical'")
 
     if not records:
         raise ValueError("cannot split an empty dataset")
@@ -233,6 +242,7 @@ def grouped_stratified_split(
         raise ValueError("split ratios must sum to 1")
 
     canonical_rows: dict[tuple[str | None, ...], list[int]] = defaultdict(list)
+    raw_rows: dict[tuple[str | None, ...], list[int]] = defaultdict(list)
     raw_to_canonical: dict[tuple[str | None, ...], tuple[str | None, ...]] = {}
     raw_counts: dict[tuple[str | None, ...], int] = defaultdict(int)
     targets: list[int] = []
@@ -241,6 +251,7 @@ def grouped_stratified_split(
         canonical = tuple(_canonical_number(token) for token in raw)
         raw_counts[raw] += 1
         raw_to_canonical[raw] = canonical
+        raw_rows[raw].append(index)
         canonical_rows[canonical].append(index)
         targets.append(_target(row))
 
@@ -250,7 +261,8 @@ def grouped_stratified_split(
     )
     for raw, canonical in raw_to_canonical.items():
         raw_variants_by_canonical[canonical].add(raw)
-    for key, row_indices in canonical_rows.items():
+    grouping_rows = canonical_rows if grouping_policy == "canonical" else raw_rows
+    for key, row_indices in grouping_rows.items():
         positives = sum(targets[index] for index in row_indices)
         groups.append(
             _Group(
@@ -324,7 +336,11 @@ def grouped_stratified_split(
         ),
     )
     split_mapping = dict(zip(SPLIT_NAMES, split_indices, strict=True))
-    leakage = check_split_leakage(records, split_mapping)
+    leakage = check_split_leakage(
+        records,
+        split_mapping,
+        allow_canonical_crossings=grouping_policy == "raw",
+    )
     return GroupedSplitResult(
         seed=seed,
         ratios=ratios,

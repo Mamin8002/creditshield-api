@@ -1,6 +1,6 @@
 # План разработки CreditShield Core + API
 
-Статус на 2026-12-14: проектные шаги 01–03 завершены; storage/access subset шага 04 опубликован в `feat/creditshield-explanations` commit `10669e4c21a21287c640e0bfa99737b2f9f3c9dd`. Cross-integration RLS для operational records исправлен; локальные CI/PostgreSQL 17.12/Compose gates и все три GitHub Actions jobs на точном SHA прошли. На шаге 05/P3 проверены SHA-256 и ZIP metadata GiveMeSomeCredit без чтения payload; общие feature-transform и grouped-split primitives подготовлены и проверены только на synthetic fixtures. Эмпирическое исследование и real split blocked открытыми BLK-004/005. P5 целиком остаётся частичным до подключения HTTP use cases, worker polling/lease renewal и outbox delivery. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
+Статус на 2026-12-14: шаги 01–03 завершены; storage/access subset шага 04 опубликован. P3 — текущий незавершённый этап: инженерный ML pipeline, training/preparation runner и synthetic tests реализованы, fail-closed gates и preregistration согласованы с открытыми блокерами. Полное выполнение P3 остановлено до Data Owner admission (BLK-004), физической изоляции трёх trust zones и negative ACL tests (BLK-005), а также Model Owner approval точного plan SHA (BLK-011). На GMSC не читали payload и не обучали модель; synthetic fits являются только проверками кода. P5 целиком остаётся частичным до подключения HTTP use cases, worker polling/lease renewal и outbox delivery. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
 
 ## 1. Цель и конечный результат
 
@@ -98,22 +98,22 @@ P2, P3 и P5 можно развивать параллельно после ф�
 
 Зависимость: P1/P2 и BLK-004/005 для полного обучающего прогона. До снятия блокеров допустимы только metadata-only ZIP audit, синтетические и заранее разрешённые открытые данные. Содержимое GMSC ZIP не открывать; архив не отправлять внешним сервисам.
 
-Статус на 2026-12-14: metadata-only ZIP audit реализован; `gmsc-feature-pipeline-v1`, canonical grouped 70/15/15 allocator, общий пятифолдовый `StratifiedGroupKFold` manifest, binary metrics/paired group bootstrap, private experiment registry и model-bundle integrity checker покрыты синтетическими тестами. Закреплённый ML toolchain прошёл version/import smoke. Предрегистрация `creditshield-gmsc-risk-v1` ожидает утверждения Model Owner (BLK-011); эмпирическое исследование, real split packs и обучение заблокированы BLK-004/005/011. Ни один estimator не fit-ился.
+Статус на 2026-12-14: инженерные средства P3 реализованы для синтетической проверки: metadata-only ZIP audit, `gmsc-feature-pipeline-v1`, canonical grouped 70/15/15 allocator, общий пятифолдовый `StratifiedGroupKFold` manifest, шесть model families, CV runner, cross-fitted calibration, binary metrics/paired group bootstrap, explainability/stability helpers, private experiment registry и model-bundle integrity checker. Все пять настраиваемых семейств проходят synthetic fit smoke; эти прогоны не используют GMSC. Preregistration переведена в `DRAFT_PENDING_MODEL_OWNER_APPROVAL`; подготовка данных и training runner блокируются до внешних evidence BLK-004/005/011. Реальный архивный payload не читался; реальные split packs, статистики, model fit, tuning, calibration, subgroup/ablation и locked-final evaluation не выполнялись. Ни одна модель на GMSC не обучена.
 
 Малые задачи:
 
 - P3.1 — реализовать безопасный metadata-only audit CLI с явным `--zip`/`GMSC_ZIP`, лимитами архива и allowlist файлов (payload import требует manifest gate).
-- P3.2 — сверить ZIP SHA и состав (выполнено по metadata); строки, 150 000/101 503, классы, пропуски и дубликаты — BLOCKED до допуска данных.
-- P3.3 — интерпретировать Data Dictionary; исключить индекс, `SeriousDlqin2yrs` и метаданные из признаков.
-- P3.4 — обнаружить совместные повторы и создать grouped stratified split 70/15/15 с фиксированным seed, manifest и hashes (allocator готов; real split/manifest BLOCKED до допуска данных).
-- P3.5 — отделить trusted preparation от training/CI и independent evaluation согласно V5-09.
-- P3.6 — анализировать пропуски, `96/98`, экстремальные значения, DebtRatio при null/zero income и абляции age/dependents.
-- P3.7 — провести five-fold grouped stratified CV; fold-manifest tooling и synthetic tests готовы, реальные фолды/CV и fit preprocessing остаются BLOCKED до допуска данных и approval.
-- P3.8 — сравнить constant baseline, Logistic Regression, CatBoost, LightGBM, XGBoost, EBM по `configs/ml/gmsc_preregistration.json`; запускать только после owner approval + BLK-004/005. Предрегистрация сейчас DRAFT_PENDING_MODEL_OWNER_APPROVAL.
-- P3.9 — выбрать модель по development CV, calibration split и predeclared tie-break до открытия final set; locked final один раз оценивает отдельный evaluator по R07. До этого R07/SCN-14 остаются NOT_TESTED.
-- P3.10 — выпустить aggregate data report и model experiment registry без строк клиентов (private hash-chain registry tooling готов; реальный report/records отсутствуют до разрешённого эксперимента).
+- P3.2 — сверить ZIP SHA и состав (выполнено по metadata); строки, классы, пропуски и дубликаты остаются BLOCKED до BLK-004.
+- P3.3 — интерпретировать Data Dictionary; не запускать чтение XLS до проверенного допуска. Контракт десяти признаков и исключение индекса/target уже закреплены кодом.
+- P3.4 — allocator и split-manifest validator проверяются синтетически; real grouped stratified packs 70/15/15 и их hash chain не созданы.
+- P3.5 — fail-closed проверки плана и approval references добавлены в preparation/training; физическое разделение trusted preparation, training/CI и independent evaluator не реализовано и не доказано. BLK-005 открыт; декларативный JSON не принимается как ACL proof.
+- P3.6 — transform реализован, но реальные missingness, `96/98`, outlier, DebtRatio профили и ablations не измерены.
+- P3.7 — CV runner и fold manifest проходят синтетические проверки; реальные grouped folds, preprocessing fit и CV заблокированы BLK-004/005/011.
+- P3.8 — runner/selection код для constant prior, Logistic Regression, CatBoost, LightGBM, XGBoost и EBM проходит только synthetic smoke. Selection пока возвращает `SELECTED_FOR_POST_CV_ANALYSIS`; stability/explainability, subgroup/bootstrap CIs и age/dependents ablations ещё не подключены к hard gates. Реальное сравнение не запускалось.
+- P3.9 — cross-fit калибровка проверена на синтетике; helper финального calibrator не образует отдельный workflow. Freeze bundle и отдельный одноразовый locked-final evaluator не реализованы. R07/SCN-14 остаются NOT_TESTED.
+- P3.10 — hash-chain registry tooling готов, но реестр пуст; реальный aggregate report и evidence receipts отсутствуют.
 
-Критерии: воспроизводимость хешей/разбиения; final labels отсутствуют в training/working CI; нет fit на `cs-test.csv`; положительные метки и индекс исключены из feature matrix; полный model run отдельно привязан к commit/data SHA.
+Критерии завершения P3 не достигнуты: требуются проверенный Data Owner admission, фактические физические ACL/negative tests, Model Owner approval точного plan SHA, real split manifests, полный воспроизводимый CV/selection/stability/ablation run, frozen calibration bundle, независимый one-time evaluator и aggregate-only evidence. До этого P3 и связанные acceptance IDs не могут быть отмечены завершёнными.
 
 ### P4 — Объяснимость и жизненный цикл артефактов
 

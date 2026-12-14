@@ -4,7 +4,10 @@ import pytest
 
 from conftest import FEATURES
 from creditshield.domain.features import FEATURE_KEYS
-from creditshield.domain.grouped_split import check_split_leakage, grouped_stratified_split
+from creditshield.domain.grouped_split import (
+    check_split_leakage,
+    grouped_stratified_split,
+)
 
 
 def _raw_row(index: int, target: int) -> dict[str, str]:
@@ -80,6 +83,63 @@ def test_raw_and_canonical_duplicate_vectors_never_cross_splits() -> None:
     assert result.duplicates.canonical_groups_with_raw_variants == 1
     assert result.leakage.raw_vectors_crossing_splits == 0
     assert result.leakage.canonical_vectors_crossing_splits == 0
+
+
+def test_na_and_empty_missing_tokens_share_the_same_canonical_group() -> None:
+    rows = _fixture_rows(60)
+    first = deepcopy(rows[0])
+    second = deepcopy(rows[0])
+    first["MonthlyIncome"] = "NA"
+    second["MonthlyIncome"] = ""
+    second["SeriousDlqin2yrs"] = "1"
+    rows[0] = first
+    rows.append(second)
+
+    result = grouped_stratified_split(rows, seed=42)
+    assignment = {
+        row_index: split_name
+        for split_name, indices in result.indices_by_split().items()
+        for row_index in indices
+    }
+
+    assert assignment[0] == assignment[60]
+    assert result.duplicates.canonical_groups_with_raw_variants >= 1
+    assert result.leakage.canonical_vectors_crossing_splits == 0
+
+
+def test_raw_grouping_policy_reports_canonical_leakage_for_sensitivity_only() -> None:
+    rows = _fixture_rows(120)
+    numeric_variant = deepcopy(rows[0])
+    numeric_variant["RevolvingUtilizationOfUnsecuredLines"] += "0"
+    rows.append(numeric_variant)
+
+    raw_result = grouped_stratified_split(rows, seed=1, grouping_policy="raw")
+    canonical_result = grouped_stratified_split(rows, seed=1, grouping_policy="canonical")
+
+    assert raw_result.leakage.raw_vectors_crossing_splits == 0
+    assert canonical_result.leakage.raw_vectors_crossing_splits == 0
+    assert canonical_result.leakage.canonical_vectors_crossing_splits == 0
+
+    duplicate_rows = _fixture_rows(12)
+    numeric_variant = deepcopy(duplicate_rows[0])
+    numeric_variant["RevolvingUtilizationOfUnsecuredLines"] += "0"
+    duplicate_rows.append(numeric_variant)
+    sensitivity_leakage = check_split_leakage(
+        duplicate_rows,
+        {
+            "development": tuple(range(0, 6)),
+            "calibration": tuple(range(6, 9)) + (12,),
+            "final": tuple(range(9, 12)),
+        },
+        allow_canonical_crossings=True,
+    )
+    assert sensitivity_leakage.raw_vectors_crossing_splits == 0
+    assert sensitivity_leakage.canonical_vectors_crossing_splits == 1
+
+
+def test_unknown_grouping_policy_is_rejected() -> None:
+    with pytest.raises(ValueError, match="grouping_policy"):
+        grouped_stratified_split(_fixture_rows(), seed=1, grouping_policy="borrower")
 
 
 def test_leakage_check_rejects_a_canonical_duplicate_split_across_groups() -> None:
