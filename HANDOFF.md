@@ -2,6 +2,21 @@
 
 Этот файл — оперативная передача между агентами. Новую запись добавляй сверху после каждой значимой операции; старые записи не удаляй и не переписывай, кроме явной пометки исправления.
 
+## Этап 05/P3 — частичная подготовка GiveMeSomeCredit; реальные данные закрыты
+
+- **Дата/время:** 2026-12-14 20:07 (+05:00); автор: ChatGPT / Core + API.
+- **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`.
+- **Ветка / исходный HEAD:** `feat/creditshield-explanations` / `13a7ecaa441e83a75a0e61ba498abeff5203e067`; локальные изменения P3 пока не закоммичены.
+- **Архив:** `GiveMeSomeCredit.zip` найден в проекте и `~/Загрузки`; обе копии SHA-256 `e7fab05b971f058cbf73df3839bae2e16ae366de41c142c55064344c0b9ccac8`. Metadata-only audit подтвердил 5 408 918 байт, четыре точных allowlist members, суммарный uncompressed size 14 470 368 байт. `payload_read=false`; `signed_admission_verified=false`.
+- **Критическое ограничение:** BLK-004 и BLK-005 остаются OPEN. Несмотря на доступность ZIP, отсутствует подписанный data-owner manifest/trust policy; техническая граница trusted preparation / training / independent evaluator не реализована и не проверена. В соответствии с DEVELOPMENT_PLAN до снятия блокеров запрещено открывать/извлекать CSV/XLS. ZIP payload, labels и Data Dictionary не читались. Это ограничение не отменяется совпавшим SHA.
+- **Изменённые файлы:** `src/creditshield/adapters/datasets/{__init__.py,archive.py}`, `scripts/audit_gmsc_archive.py`, `src/creditshield/domain/{gmsc_features.py,grouped_split.py}`, `tests/unit/test_{gmsc_archive_audit,gmsc_features,grouped_split}.py`, `docs/GMSC_DATA_PREPARATION.md`, `reports/GMSC_RESEARCH.md`, `reports/GMSC_ARCHIVE_INVENTORY.json`, `README.md`, `Makefile`, `DEVELOPMENT_PLAN.md`, `PROGRESS.md`, `BLOCKERS.md`, `DECISIONS.md`.
+- **Содержательные изменения:** metadata-only ZIP checker с hash/allowlist/path/duplicate/encryption/compression/size checks; deterministic `gmsc-feature-pipeline-v1` shared train/serve; 96/98 преобразуются в null numeric + explicit indicators; null/zero income и missing dependents различаются; canonical grouped 70/15/15 allocator считает raw/canonical duplicates; `check_split_leakage` блокирует cross-split raw/canonical vectors. Решения D-051/D-052 локальные; модельный владелец должен подтвердить transform/split policy до обучения.
+- **Отчёт:** `reports/GMSC_RESEARCH.md` содержит только фактически подтверждённые ZIP metadata и отдельно помеченные ожидания из ТЗ. Реальные row/class counts, missingness, anomalies, 96/98 counts, XLS semantics, visualizations, split packs и независимая оценка не выполнены. Их нельзя выдавать за результаты.
+- **Проверки:** targeted synthetic tests `28 passed`; полный `make ci` PASS — Ruff format/lint, mypy (35 source files), 161 unit, 55 contract, OpenAPI freshness, docs registry 65 + 12 IDs, worker lifecycle. `git diff --check`, JSON inventory validation and forbidden tracked-file scan PASS; ZIP ignored. Metadata command `make gmsc-archive-audit` PASS со статусом только `ARCHIVE_METADATA_VERIFIED` и stderr о BLK-004. Commit/push и GitHub CI для этого SHA ещё не выполнены.
+- **Не запускалось:** распаковка/чтение CSV/XLS; реальная статистика датасета; создание real splits/pack manifest; 5-fold CV; финальное обучение; модельная калибровка; открытие locked final labels; independent evaluation; визуализации реального распределения.
+- **Acceptance:** R06, R07, R14, V5-09 остаются `NOT_TESTED`; BLK-004/005/011/012 остаются OPEN. Никакой уровень readiness не повышен.
+- **Следующее действие:** завершить полный CI и аудит diff; затем commit/push partial P3 в `feat/creditshield-explanations` и проверить GitHub Actions exact SHA. Для возобновления реального исследования получить signed manifest + trusted signer policy (BLK-004), доказать физическую ACL-isolation с negative tests (BLK-005), затем только trusted preparation может построить dev/calibration и закрытый final packs. Final labels открывает отдельный evaluator только после frozen R07 plan (BLK-011).
+
 ## Публикация шага 04 — commit и GitHub CI завершены
 
 - **Дата/время:** 2026-12-14 19:42 (+05:00); автор: ChatGPT / Core + API.

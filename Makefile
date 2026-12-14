@@ -1,7 +1,8 @@
-.PHONY: help sync lock format format-check lint type-check test-core test-contract test-postgres test-e2e docs-check contract-check worker-check db-upgrade db-check db-current service-key ci compose-up compose-down
+.PHONY: help sync lock format format-check lint type-check test-core test-contract test-postgres test-e2e docs-check contract-check worker-check gmsc-archive-audit db-upgrade db-check db-current service-key ci compose-up compose-down
 
 UV ?= uv
 PYTHON ?= 3.12
+GMSC_ZIP ?= GiveMeSomeCredit.zip
 
 help:
 	@printf '%s\n' \
@@ -21,6 +22,7 @@ help:
 	  'service-key      Run protected service-key issue/rotate/revoke CLI (ARGS=...)' \
 	  'docs-check       Check required documentation, local links and registry IDs' \
 	  'worker-check     Check worker startup/shutdown lifecycle' \
+	  'gmsc-archive-audit  Check the pinned GMSC ZIP hash and ZIP metadata only' \
 	  'ci               Run all available offline checks'
 
 sync:
@@ -75,6 +77,9 @@ docs-check:
 
 worker-check:
 	$(UV) run --frozen pytest -q tests/unit/test_worker.py
+
+gmsc-archive-audit:
+	$(UV) run --frozen python scripts/audit_gmsc_archive.py --zip "$(GMSC_ZIP)"
 
 ci: format-check lint type-check test-core test-contract docs-check worker-check
 	@echo 'Local offline CI checks passed. PostgreSQL/Compose E2E are separate gates.'

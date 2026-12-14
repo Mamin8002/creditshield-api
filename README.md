@@ -81,6 +81,7 @@ To delete the local database volume as well, use `docker compose down --volumes`
 | `make db-check` | Compare live PostgreSQL schema with SQLAlchemy metadata |
 | `make service-key ARGS='…'` | Protected operator issue/rotate/revoke command |
 | `make docs-check` | Required docs, Markdown links and acceptance ID baseline |
+| `make gmsc-archive-audit` | Check pinned GMSC ZIP SHA and ZIP member metadata only; does not read CSV/XLS contents or verify data-owner admission |
 | `make ci` | All offline quality/unit/contract/documentation checks |
 
 PostgreSQL integration test. The supplied URL is an administrative connection with `CREATEDB` and `CREATEROLE`; the runner creates a uniquely named temporary database and removes only that database and the exact application roles it created. Because PostgreSQL roles are cluster-wide, it refuses to modify or reuse any pre-existing application role by default. Run it against a dedicated disposable PostgreSQL cluster. Only `scripts/compose_smoke.sh` opts into reusing the roles initialized inside its unique disposable Compose project; the runner verifies their full security attributes, exact memberships and matching passwords, and never alters or drops them in that mode.
@@ -114,6 +115,10 @@ Compose smoke test creates a unique disposable Compose project and removes only 
 - API-key hashes are not readable by API/worker roles. Job claiming uses `FOR UPDATE SKIP LOCKED`, expiring leases and fencing tokens; jobs for superseded revisions are fenced before they can publish results.
 - Retention policies and deletion requests are stored and audited. Physical deletion/anonymization is deliberately disabled: requests are marked `BLOCKED` until legal approvals, external-store coverage, recovery/journal controls and an approved executor exist.
 - `make test-postgres` now runs the full PostgreSQL migration and storage-security suite; `make ci` remains the offline quality/unit/contract/docs gate. Compose E2E is a separate gate.
+
+## GiveMeSomeCredit research status
+
+The current GMSC archive is locally available and its SHA-256/ZIP metadata match the technical specification. Real CSV/XLS payload access remains blocked until the data owner provides the signed admission manifest and signer trust policy (BLK-004), and the three-way raw/development/final access boundary is technically proven (BLK-005). The current shared feature transformer and grouped splitter are covered only by synthetic tests; they are not evidence of real-dataset statistics or independent evaluation. See [`docs/GMSC_DATA_PREPARATION.md`](docs/GMSC_DATA_PREPARATION.md) and [`reports/GMSC_RESEARCH.md`](reports/GMSC_RESEARCH.md).
 
 ## Scope boundaries
 

@@ -1,10 +1,10 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-14 19:42 (+05:00). Storage/access subset шага 04 реализован и опубликован commit `10669e4c21a21287c640e0bfa99737b2f9f3c9dd` в `feat/creditshield-explanations`. GitHub Actions run `49311848564` завершился `success` для всех трёх jobs на точном SHA. Same-bank cross-integration утечка устранена миграцией `d4c8f19a2e73`; локальные CI и PostgreSQL/Compose E2E прошли.
+Последнее обновление: 2026-12-14 20:07 (+05:00). Этап 04 опубликован и проверен. На этапе 05/P3 подтверждены SHA и структура GiveMeSomeCredit.zip только по ZIP metadata; CSV/XLS payload не открывался из-за BLK-004/005. Добавлены единый `gmsc-feature-pipeline-v1`, canonical grouped split/leakage checks и synthetic tests; эмпирическое исследование, real packs, графики и обучение не выполнялись.
 
 ## Текущее состояние
 
-**Этап:** проектные шаги 01–03 завершены. Шаг 04 — PostgreSQL/auth/isolation — локально реализован и проверен, включая exact integration scoping операционных записей. Следующий исследовательский шаг по данным — GiveMeSomeCredit (этап 05/P3), полный прогон зависит от BLK-004/005. P5 целиком остаётся частичным до HTTP/use-case интеграции, worker polling/lease renewal, Qwen execution и outbox delivery.
+**Этап:** проектные шаги 01–03 завершены; storage/access subset шага 04 опубликован. Шаг 05/P3 — частично подготовлен: metadata-only ZIP audit и synthetic-tested feature/split primitives готовы; эмпирическая подготовка настоящих данных заблокирована BLK-004/005. P5 целиком остаётся частичным до HTTP/use-case интеграции, worker polling/lease renewal, Qwen execution и outbox delivery.
 
 **Локальный каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`
 **Целевой remote:** `https://github.com/Mamin8002/creditshield-api.git`
@@ -15,8 +15,27 @@
 
 **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`).
 **P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
-**Последний опубликованный HEAD:** `10669e4c21a21287c640e0bfa99737b2f9f3c9dd` (`feat: implement PostgreSQL storage and access controls`); локальный HEAD, upstream и origin совпадают. Рабочая ветка `feat/creditshield-explanations`, рабочее дерево чистое.
+**Последний опубликованный HEAD до текущей работы:** `13a7ecaa441e83a75a0e61ba498abeff5203e067` (`docs: record storage stage delivery and CI`). Текущие изменения этапа 05/P3 находятся в рабочем дереве и ещё не закоммичены.
 Author/committer следующих коммитов: `mamin8002 <mamin8002@yandex.ru>`. Отдельного `main` нет; PR пока не создавался.
+
+## Этап 05/P3 — GiveMeSomeCredit (частичная подготовка; реальный payload закрыт)
+
+**Проверка архива:** `GiveMeSomeCredit.zip` найден в каталоге проекта и `~/Загрузки`; обе копии имеют SHA-256 `e7fab05b971f058cbf73df3839bae2e16ae366de41c142c55064344c0b9ccac8`, совпадающий с ТЗ. Metadata-only audit `make gmsc-archive-audit GMSC_ZIP=GiveMeSomeCredit.zip` прошёл: ZIP 5 408 918 байт, четыре ожидаемых участника, суммарный распакованный размер по central directory 14 470 368 байт. `payload_read=false`, `signed_admission_verified=false`. Архив игнорируется Git (`.gitignore:2`).
+
+**Запрет доступа:** `Data Dictionary.xls`, `cs-training.csv`, `cs-test.csv` и `sampleEntry.csv` не извлекались и не открывались. BLK-004 остаётся OPEN: нет signed admission manifest от владельца данных и trust policy signer. BLK-005 остаётся OPEN: нет физической изоляции trusted preparation / training / independent evaluator и отрицательных ACL-тестов. `R06`, `R07`, `R14`, `V5-09` остаются `NOT_TESTED`.
+
+**Независимо подготовленный код:**
+
+- `src/creditshield/adapters/datasets/archive.py` и `scripts/audit_gmsc_archive.py` — metadata-only проверка SHA, allowlist, дубликатов имён, path traversal, symlink/encryption/compression/size limits; никаких member payload reads.
+- `src/creditshield/domain/gmsc_features.py` — чистый `gmsc-feature-pipeline-v1`, общий train/serve transform, десять исходных полей, флаги 96/98, null/zero income, missing dependents и age=0; без fit/imputation/scaling/clipping.
+- `src/creditshield/domain/grouped_split.py` — canonical grouped 70/15/15 allocator, раздельные raw/canonical duplicate metrics и `check_split_leakage`.
+- Добавлены synthetic unit tests, `docs/GMSC_DATA_PREPARATION.md`, `reports/GMSC_RESEARCH.md` и `reports/GMSC_ARCHIVE_INVENTORY.json`. Реальные статистики, семантика по XLS, split packs и визуализации не выдаются за выполненные.
+
+**Ожидаемые ориентиры из ТЗ, не подтверждённые в этой работе:** training 150 000 rows / 10 026 positive / 139 974 negative; test 101 503 rows; 29 731 missing MonthlyIncome; 3 924 missing NumberOfDependents; в каждом delinquency field 269 значений из `{96,98}`. Эмпирические результаты будут считаться только после снятия допуска.
+
+**Локальные targeted проверки на synthetic fixtures:** 28 tests PASS; Ruff PASS; format check PASS; mypy PASS (35 source files). Полный `make ci` PASS: 161 unit, 55 contract, OpenAPI freshness, docs registry, worker lifecycle, Ruff и mypy. `git diff --check`, JSON inventory validation и scan tracked files PASS; ZIP остаётся ignored. GitHub CI для текущего набора изменений ещё не запускался. Финальное обучение и независимая оценка не запускались.
+
+**Следующее действие:** завершить полный `make ci`, проверить docs/forbidden-file diff и unit coverage, затем commit/push этапа 05 partial в рабочую ветку и проверить GitHub Actions exact SHA. Возобновить чтение реального архива можно только после получения подписанного admission manifest/trust policy (BLK-004) и завершения физической изоляции с negative ACL evidence (BLK-005).
 
 ## Этап 04 — PostgreSQL, авторизация и изоляция
 

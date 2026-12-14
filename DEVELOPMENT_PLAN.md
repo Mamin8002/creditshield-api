@@ -1,6 +1,6 @@
 # План разработки CreditShield Core + API
 
-Статус на 2026-12-14: проектные шаги 01–03 завершены; storage/access subset шага 04 опубликован в `feat/creditshield-explanations` commit `10669e4c21a21287c640e0bfa99737b2f9f3c9dd`. Cross-integration RLS для operational records исправлен; локальные CI/PostgreSQL 17.12/Compose gates и все три GitHub Actions jobs на точном SHA прошли. Следующий исследовательский этап по данным — GiveMeSomeCredit (шаг 05/P3); его полный прогон зависит от BLK-004/005. P5 целиком остаётся частичным до подключения HTTP use cases, worker polling/lease renewal и outbox delivery. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
+Статус на 2026-12-14: проектные шаги 01–03 завершены; storage/access subset шага 04 опубликован в `feat/creditshield-explanations` commit `10669e4c21a21287c640e0bfa99737b2f9f3c9dd`. Cross-integration RLS для operational records исправлен; локальные CI/PostgreSQL 17.12/Compose gates и все три GitHub Actions jobs на точном SHA прошли. На шаге 05/P3 проверены SHA-256 и ZIP metadata GiveMeSomeCredit без чтения payload; общие feature-transform и grouped-split primitives подготовлены и проверены только на synthetic fixtures. Эмпирическое исследование и real split blocked открытыми BLK-004/005. P5 целиком остаётся частичным до подключения HTTP use cases, worker polling/lease renewal и outbox delivery. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
 
 ## 1. Цель и конечный результат
 
@@ -96,14 +96,16 @@ P2, P3 и P5 можно развивать параллельно после ф�
 
 ### P3 — Подготовка данных и воспроизводимый GMSC pipeline
 
-Зависимость: P1/P2 и BLK-004/005 для полного обучающего прогона. До снятия блокеров допустимы только синтетические и заранее разрешённые открытые данные. Архив ZIP не отправлять внешним сервисам.
+Зависимость: P1/P2 и BLK-004/005 для полного обучающего прогона. До снятия блокеров допустимы только metadata-only ZIP audit, синтетические и заранее разрешённые открытые данные. Содержимое GMSC ZIP не открывать; архив не отправлять внешним сервисам.
+
+Статус на 2026-12-14: metadata-only ZIP audit реализован; `gmsc-feature-pipeline-v1` и canonical grouped 70/15/15 allocator покрыты синтетическими тестами. CSV/XLS не открывались, статистика строк/классов/пропусков/аномалий не измерялась, real packs не созданы. 5-fold development CV, physical ACL и независимый evaluator остаются незавершёнными.
 
 Малые задачи:
 
-- P3.1 — реализовать безопасный CLI с явным `--zip`/`GMSC_ZIP`, лимитами архива и allowlist файлов.
-- P3.2 — сверить ZIP SHA, метрики состава, 150 000/101 503 строк, классы, пропуски и дубликаты.
+- P3.1 — реализовать безопасный metadata-only audit CLI с явным `--zip`/`GMSC_ZIP`, лимитами архива и allowlist файлов (payload import требует manifest gate).
+- P3.2 — сверить ZIP SHA и состав (выполнено по metadata); строки, 150 000/101 503, классы, пропуски и дубликаты — BLOCKED до допуска данных.
 - P3.3 — интерпретировать Data Dictionary; исключить индекс, `SeriousDlqin2yrs` и метаданные из признаков.
-- P3.4 — обнаружить совместные повторы и создать grouped stratified split 70/15/15 с фиксированным seed, manifest и hashes.
+- P3.4 — обнаружить совместные повторы и создать grouped stratified split 70/15/15 с фиксированным seed, manifest и hashes (allocator готов, real split/manifest BLOCKED).
 - P3.5 — отделить trusted preparation от training/CI и independent evaluation согласно V5-09.
 - P3.6 — анализировать пропуски, `96/98`, экстремальные значения, DebtRatio при null/zero income и абляции age/dependents.
 - P3.7 — провести five-fold grouped stratified CV; fit всех трансформаций только внутри train fold.
