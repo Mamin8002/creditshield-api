@@ -2,6 +2,20 @@
 
 Этот файл — оперативная передача между агентами. Новую запись добавляй сверху после каждой значимой операции; старые записи не удаляй и не переписывай, кроме явной пометки исправления.
 
+## Релизная подготовка — пакет согласований Data Owner / Security / Model Owner
+
+- **Дата/время:** 2026-12-14 21:36 (+05:00); автор: ChatGPT / Core + API.
+- **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`.
+- **Ветка / HEAD до текущих изменений:** `feat/creditshield-explanations` / `cb5182dee26f39d9b318938b3219726936dc9cd0`; `origin/feat/creditshield-explanations` совпадал, рабочее дерево было чистым.
+- **Последний GitHub CI до этой задачи:** run `49333690743` на точном parent SHA `cb5182dee26f39d9b318938b3219726936dc9cd0`; PostgreSQL integration, Format/Lint/Types/Unit/Contracts и Docker Compose smoke — все 3 jobs `success`.
+- **Добавленные формы:** `docs/approvals/README.md`, `docs/approvals/DATA_OWNER_ADMISSION_TEMPLATE.md`, `docs/approvals/SECURITY_ISOLATION_APPROVAL_TEMPLATE.md`, `docs/approvals/MODEL_OWNER_APPROVAL_TEMPLATE.md`.
+- **Обновлённые документы:** `BLOCKERS.md` теперь ссылается на формы для BLK-004/005/011; `PROGRESS.md` фиксирует назначение, точные SHA и результаты локальных проверок. `DECISIONS.md` не изменялся: новое архитектурное или внешнее решение не принято.
+- **Содержимое пакета:** data admission form связывает допускаемый архив с SHA-256 `e7fab05b971f058cbf73df3839bae2e16ae366de41c142c55064344c0b9ccac8` и перечисляет четыре ожидаемых ZIP members, цель, scope, signer/trust root, validity/revocation и криптографическую проверку. Security form требует физические границы подготовки/training/evaluator и фактические отрицательные ACL tests. Model Owner form закрепляет plan ID `creditshield-gmsc-risk-v1`, plan SHA-256 `412137d2ce5bdf33840ce10d4c4f5ee431bac129efa2b2a548ff6d85c10a3636`, baselines, candidate families, thresholds, calibration, resources, freeze и evaluator.
+- **Проверки:** `make docs-check` PASS; `git diff --check` PASS; `make ci` PASS — Ruff format/lint, mypy (41 source files), 208 unit tests, 55 contract tests, OpenAPI freshness, docs registry 65 baseline + 12 supplementary IDs, worker lifecycle, preregistration/registry checks. Plan checker подтверждает `DRAFT_PENDING_MODEL_OWNER_APPROVAL`, `training_authorized=false`; registry пуст. Проверка нового Git diff/staging и публикация пока не завершены.
+- **Блокеры:** BLK-004/005/011 остаются OPEN. Формы не подписаны, внешние полномочия/ключи не проверены, реальные ACL/negative tests не выполнялись, plan approval не получен. Не менять статусы R06/R07/R14/V5-09/SCN-14 и readiness на PASS.
+- **Намеренно не выполнялось:** распаковка/чтение `Data Dictionary.xls`, `cs-training.csv`, `cs-test.csv`, `sampleEntry.csv`; создание real packs; training/tuning/calibration; locked-final evaluation; выдача production credentials; tag/release/merge/deployment. Синтетический CI не доказывает свойства реального архива или инфраструктуры.
+- **Следующее действие:** выполнить полный review staged diff и forbidden-file/secret scan, создать commit и push в `feat/creditshield-explanations`, затем проверить GitHub Actions на точном новом SHA. После этого передать формы надлежащим Data Owner, Security/Infrastructure Owner и Model Owner; продолжать GMSC только после независимого подтверждения всех трёх условий.
+
 ## Этап 05/P3 — CV/metrics/registry/bundle tooling: локальная проверка и исправление метрик
 
 - **Дата/время:** 2026-12-14 21:15 (+05:00); автор: ChatGPT / Core + API.
