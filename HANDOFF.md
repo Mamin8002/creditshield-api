@@ -2,6 +2,19 @@
 
 Этот файл — оперативная передача между агентами. Новую запись добавляй сверху после каждой значимой операции; старые записи не удаляй и не переписывай, кроме явной пометки исправления.
 
+## Публикация шага 04 — commit и GitHub CI завершены
+
+- **Дата/время:** 2026-12-14 19:42 (+05:00); автор: ChatGPT / Core + API.
+- **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`.
+- **Ветка / HEAD:** `feat/creditshield-explanations` / `10669e4c21a21287c640e0bfa99737b2f9f3c9dd` (`feat: implement PostgreSQL storage and access controls`). Origin подтверждён тем же SHA; `git status --short --branch` чистый.
+- **Публикация:** `git push -u origin feat/creditshield-explanations` завершился успешно. GitHub Actions run [49311848564](https://github.com/Mamin8002/creditshield-api/actions/runs/49311848564) завершился `success` на точном SHA; все jobs успешны: PostgreSQL integration, Docker Compose clean-start smoke, Format/Lint/Types/Unit/Contract.
+- **Проверки:** `make ci` PASS (Ruff, mypy 31 files, 133 unit, 55 contract, OpenAPI, docs registry, 1 worker); `API_PORT=18084 POSTGRES_PORT=15438 make test-e2e` PASS на PostgreSQL 17.12 (`2 passed`, миграции fresh→head `d4c8f19a2e73`→check→downgrade/re-upgrade, cross-integration/legacy RLS cases, hostile membership bootstrap rejection, health/readiness, worker standby, non-root/read-only и graceful shutdown). Известный SQLAlchemy reflection `SAWarning` остаётся видимым; Alembic check успешен.
+- **Решение/блокеры:** storage/access subset этапа 04 завершён; BLK-003 закрыт. BLK-001 открыт: отдельная base `main` отсутствует, поэтому PR не создан. BLK-018–022 продолжают ограничивать полноту P5.
+- **Осталось в P5:** подключить HTTP decision-context/decision use cases, permission middleware и HTTP 409/outbox атомарность (BLK-018); polling/Qwen/lease renewal/outbox delivery (BLK-019); отдельную key-admin роль (BLK-020); network policy/quotas (BLK-021); schema/dependency readiness и restore quarantine/recovery journal (BLK-022). Все 65 базовых и 12 supplementary acceptance IDs остаются `NOT_TESTED`.
+- **Следующее действие:** продолжать P5.4 — интегрировать persistence workflows с существующим `/v1` API контрактом, сначала изучив его callers и требования A02/R02/R03/A04; добавить HTTP integration tests на PostgreSQL и проверять отсутствие утечки operational records между интеграциями.
+
+---
+
 ## Активная передача — устранена межинтеграционная утечка в operational records
 
 - **Дата/время:** 2026-12-14 19:40 (+05:00); автор: ChatGPT / Core + API.

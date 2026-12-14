@@ -1,6 +1,6 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-14 (+05:00). Storage/access subset шага 04 реализован, найденная same-bank cross-integration утечка в operational records устранена миграцией `d4c8f19a2e73` и negative PostgreSQL regression cases. `make ci` и Compose E2E прошли. Изменения пока не закоммичены и не отправлены в GitHub; удалённый CI для текущего набора ещё не запускался.
+Последнее обновление: 2026-12-14 19:42 (+05:00). Storage/access subset шага 04 реализован и опубликован commit `10669e4c21a21287c640e0bfa99737b2f9f3c9dd` в `feat/creditshield-explanations`. GitHub Actions run `49311848564` завершился `success` для всех трёх jobs на точном SHA. Same-bank cross-integration утечка устранена миграцией `d4c8f19a2e73`; локальные CI и PostgreSQL/Compose E2E прошли.
 
 ## Текущее состояние
 
@@ -15,12 +15,12 @@
 
 **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`).
 **P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
-**Последний опубликованный HEAD:** `437fa75a03df9770dd48d315a74887581ce34f33` (`docs: record API contract handoff`); локальный HEAD, upstream и origin совпадают. Рабочая ветка `feat/creditshield-explanations`; изменения этапа 04 находятся в рабочем дереве и пока не закоммичены.
+**Последний опубликованный HEAD:** `10669e4c21a21287c640e0bfa99737b2f9f3c9dd` (`feat: implement PostgreSQL storage and access controls`); локальный HEAD, upstream и origin совпадают. Рабочая ветка `feat/creditshield-explanations`, рабочее дерево чистое.
 Author/committer следующих коммитов: `mamin8002 <mamin8002@yandex.ru>`. Отдельного `main` нет; PR пока не создавался.
 
 ## Этап 04 — PostgreSQL, авторизация и изоляция
 
-**Результат:** storage/access subset готов локально; все изменения ещё находятся в рабочем дереве. Ветка `feat/creditshield-explanations`, исходный Git HEAD `437fa75a03df9770dd48d315a74887581ce34f33`; после локальных изменений требуется отдельный commit/push и проверка CI точного опубликованного SHA.
+**Результат:** storage/access subset реализован, проверен и опубликован. Commit `10669e4c21a21287c640e0bfa99737b2f9f3c9dd`; GitHub Actions run `49311848564` — все три jobs `success` на точном SHA.
 
 Реализованы SQLAlchemy persistence entities и Alembic migrations; composite FKs/constraints/indexes; forced RLS для tenant-owned tables; приватный transaction scope по backend PID + transaction ID; отдельные API/worker/migrator roles и узкие SECURITY DEFINER функции; immutable decision contexts/revisions/evidence/projections/audit; atomic context/decision/revision/job persistence; optimistic revision checks; durable PostgreSQL queue primitives (`SKIP LOCKED`, bounded lease, attempts, fencing); API key full-token + HMAC verification, live permission intersection, organization/integration active-state enforcement, staged no-downtime rotation и explicit revoke; organization-bound subject HMAC; V5-04 canonical JSON; scoped idempotency; fail-closed retention/deletion requests; restricted audit metadata/identifier validation. Миграция `d4c8f19a2e73` привязала audit/outbox/deletion records к `integration_id`, а их RLS и функции удаления теперь проверяют organization + integration + subject; legacy rows без атрибуции скрыты от API/worker.
 
@@ -37,7 +37,7 @@ Author/committer следующих коммитов: `mamin8002 <mamin8002@yand
 | `docker compose --env-file .env.example -f compose.yaml config --quiet` | PASS |
 | `git diff --check` | PASS |
 
-Остаётся видимая SQLAlchemy `SAWarning` во время `alembic check`: reflection PostgreSQL CheckConstraint возвращает `dialect_options`, переданное `CheckConstraint(**const_d)`. Warning не подавлен; `alembic check` завершился успешно. GitHub CI для текущего diff ещё не запускался. Все acceptance IDs остаются `NOT_TESTED`, так как полного acceptance runner/evidence artifacts пока нет.
+Остаётся видимая SQLAlchemy `SAWarning` во время `alembic check`: reflection PostgreSQL CheckConstraint возвращает `dialect_options`, переданное `CheckConstraint(**const_d)`. Warning не подавлен; `alembic check` завершился успешно. GitHub Actions для commit `10669e4c21a21287c640e0bfa99737b2f9f3c9dd` завершились `success` (run `49311848564`). Все acceptance IDs остаются `NOT_TESTED`, так как полного acceptance runner/evidence artifacts пока нет.
 
 ## Исходные материалы
 
