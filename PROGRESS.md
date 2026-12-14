@@ -1,6 +1,6 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-14 21:36 (+05:00). На базе опубликованного `cb5182dee26f39d9b318938b3219726936dc9cd0` подготовлен релизный пакет согласований: `docs/approvals/` содержит README и три формы для Data Owner, Security/Infrastructure Owner и Model Owner. В `BLOCKERS.md` добавлены ссылки на шаблоны; BLK-004/005/011 остаются OPEN. `make docs-check` PASS; `make ci` PASS — Ruff format/lint, mypy (41 source files), 208 unit, 55 contract, OpenAPI freshness, docs registry, worker lifecycle, preregistration/registry checks. GitHub Actions run `49333690743` на предыдущем exact SHA завершился success во всех 3 jobs. Локальные изменения этого approval package подготовлены к commit/push; новый SHA и remote CI ещё не созданы.
+Последнее обновление: 2026-12-14 21:40 (+05:00). Пакет внешних согласований добавлен и опубликован commit `7162a4a8f8a9c00c5327836a4c8787792705b4f5` (`docs: add GMSC release approval packet`) в `feat/creditshield-explanations`; локальный и remote SHA совпали, рабочее дерево чистое. GitHub Actions run `49337453501` завершился `completed/success` на exact SHA, все 3 jobs успешны (quality/unit/contracts; PostgreSQL integration; Docker Compose clean-start smoke). Локальный `make ci` PASS: Ruff, mypy (41 source files), 208 unit + 55 contract tests, OpenAPI/docs/worker/ML plan/registry. BLK-004/005/011 остаются OPEN: шаблоны подготовлены, но реальные внешние подписи, доверенные signer keys, физические ACL/negative tests и Model Owner approval не получены. Обработка GMSC payload и обучение не выполнялись.
 
 ## Текущее состояние
 
@@ -15,7 +15,7 @@
 
 **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`).
 **P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
-**Последний опубликованный HEAD до подготовки approval package:** `cb5182dee26f39d9b318938b3219726936dc9cd0`; remote совпадал, рабочее дерево было чистое, GitHub Actions run `49333690743` — success на exact SHA (3/3 jobs). Изменения approval package пока локальные; последующий commit/push и CI должны быть отражены в новой записи handoff.
+**Последний опубликованный HEAD:** `7162a4a8f8a9c00c5327836a4c8787792705b4f5`; remote ref совпадает. GitHub Actions run `49337453501` — success на точном SHA, 3/3 jobs.
 Author/committer следующих коммитов: `mamin8002 <mamin8002@yandex.ru>`. Отдельного `main` нет; PR пока не создавался.
 
 ## Этап 05/P3 — GiveMeSomeCredit (частичная подготовка; реальный payload закрыт)
@@ -37,7 +37,7 @@ Author/committer следующих коммитов: `mamin8002 <mamin8002@yand
 
 **Расширение инженерной подготовки P3 (текущая сессия):** добавлены пятифолдовый grouped CV manifest с private 0700/0600 storage и data binding; fixed seed 7331 enforced и при создании, и при повторной проверке manifest; метрики AP/ROC-AUC/Gini/Brier/Log Loss/ECE и calibration coefficients; paired group bootstrap CI; private append-only hash-chained experiment registry; bundle manifest/content hash checks; preregistration validator и отдельная pinned `ml` dependency group. `make ml-env-check` подтвердил версии 12 ML packages и импорты шести семейств; estimator fit не выполнялся. Найдено расхождение Log Loss на граничных вероятностях: прежний epsilon `1e-15` отличался от `scikit-learn` machine epsilon. Исправлено на `sys.float_info.epsilon`; добавлен regression test. Локальная parity-проверка AP/ROC-AUC/Brier/Log Loss прошла на 1 310 детерминированных randomized cases. `make ci`: 208 unit + 55 contract PASS; проверен также базовый dev-only install (`201 passed, 1 skipped` без optional sklearn). `API_PORT=18086 POSTGRES_PORT=15440 make test-e2e`: PostgreSQL 17.12 migrations fresh→head→downgrade→upgrade, integration `2 passed`, Compose API/worker health, non-root/read-only и graceful shutdown PASS. Registry пуст (`registry_records=0`); bundle/training/locked eval не выполнялись.
 
-**Следующее действие:** проверить и опубликовать approval package. Для возобновления реальной подготовки GMSC получить BLK-004 — подписанный data-owner manifest и независимую проверку доверенного signer; BLK-005 — физическую изоляцию трёх зон и успешные negative ACL tests; BLK-011 — письменное утверждение exact SHA предрегистрации Model Owner. До этого CSV/XLS не открывать, real packs не строить, обучение/locked evaluation не запускать.
+**Следующее действие:** передать пакет форм уполномоченным Data Owner, Security/Infrastructure Owner и Model Owner, получить надлежащие signatures и защищённые evidence references. Для возобновления реальной подготовки GMSC закрыть BLK-004 — подписанный data-owner manifest и независимая проверка доверенного signer; BLK-005 — физическая изоляция трёх зон и успешные negative ACL tests; BLK-011 — письменное утверждение exact SHA предрегистрации Model Owner. До этого CSV/XLS не открывать, real packs не строить, обучение/locked evaluation не запускать.
 
 ### Подготовка внешних согласований перед реальным GMSC
 
