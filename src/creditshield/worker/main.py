@@ -14,7 +14,7 @@ from creditshield.worker.runtime import run_worker_standby
 async def _run(check_only: bool) -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
-    database = SQLAlchemyDatabase.from_settings(settings)
+    database = SQLAlchemyDatabase.from_settings(settings, role="worker")
     try:
         if check_only:
             await database.check()

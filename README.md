@@ -2,7 +2,7 @@
 
 CreditShield explains an already completed bank decision. It does **not** make approval/decline decisions and does not infer a bank's official reason from a risk-model estimate.
 
-This repository is being delivered in small phases against [`docs/TECHNICAL_SPECIFICATION.md`](docs/TECHNICAL_SPECIFICATION.md). The current implementation is the P1 architecture/API-contract foundation. Runtime HTTP endpoints are limited to `/health/live` and `/health/ready`; the remaining versioned operations are described in [`contracts/openapi.json`](contracts/openapi.json) and explicitly marked `contract-only` until their implementation phases. The worker starts in visible standby mode and does not claim or consume jobs yet.
+This repository is being delivered in small phases against [`docs/TECHNICAL_SPECIFICATION.md`](docs/TECHNICAL_SPECIFICATION.md). Stages 01–03 are complete. Stage 04 now includes SQLAlchemy persistence, versioned Alembic migrations, forced RLS, protected transaction scopes, separated PostgreSQL roles, API-key lifecycle, idempotency, append-only snapshots/audit and fenced explanation-job leases. Runtime HTTP endpoints are still limited to `/health/live` and `/health/ready`; the remaining versioned operations in [`contracts/openapi.json`](contracts/openapi.json) remain `contract-only`. The worker process does not yet execute Qwen or consume jobs in an application loop; the database claim/lease/complete primitives are available for that integration phase.
 
 ## Architecture
 
@@ -40,7 +40,16 @@ make ci
 docker compose up --build --wait
 ```
 
-The API is bound to `127.0.0.1:8000`. PostgreSQL is bound to `127.0.0.1:5432`. The worker connects to PostgreSQL and remains in explicit standby. Check:
+The API is bound to `127.0.0.1:8000`. PostgreSQL is bound to `127.0.0.1:5432`. The PostgreSQL init scripts create the API, worker and migrator roles on a fresh volume. Apply the schema using the protected migrator credential before enabling database-backed operations:
+
+```bash
+# Use the host-published port when running Make from the host.
+export CREDITSHIELD_MIGRATION_DATABASE_URL='postgresql+psycopg://creditshield_migrator_login:<migration-password>@127.0.0.1:5432/creditshield'
+make db-upgrade
+make db-check
+```
+
+The API health endpoints remain available while `/v1` is contract-only. Check:
 
 ```bash
 curl --fail http://127.0.0.1:8000/health/live
@@ -66,16 +75,29 @@ To delete the local database volume as well, use `docker compose down --volumes`
 | `make type-check` | Strict mypy |
 | `make test-core` | Offline unit and architecture tests |
 | `make test-contract` | Check generated OpenAPI and contract tests |
-| `make test-postgres` | Test connectivity to a real PostgreSQL server |
+| `make test-postgres` | Create an isolated PostgreSQL database, test fresh/upgrade/downgrade migrations, compare ORM metadata, then run real isolation/concurrency tests |
 | `make test-e2e` | Build and smoke-test a disposable Compose stack |
+| `make db-upgrade` / `make db-current` | Apply or inspect Alembic migrations using the migrator URL |
+| `make db-check` | Compare live PostgreSQL schema with SQLAlchemy metadata |
+| `make service-key ARGS='…'` | Protected operator issue/rotate/revoke command |
 | `make docs-check` | Required docs, Markdown links and acceptance ID baseline |
 | `make ci` | All offline quality/unit/contract/documentation checks |
 
-PostgreSQL integration test:
+PostgreSQL integration test. The supplied URL is an administrative connection with `CREATEDB` and `CREATEROLE`; the runner creates a uniquely named temporary database and removes only that database and the exact application roles it created. Because PostgreSQL roles are cluster-wide, it refuses to modify or reuse any pre-existing application role by default. Run it against a dedicated disposable PostgreSQL cluster. Only `scripts/compose_smoke.sh` opts into reusing the roles initialized inside its unique disposable Compose project; the runner verifies their full security attributes, exact memberships and matching passwords, and never alters or drops them in that mode.
 
 ```bash
-export CREDITSHIELD_TEST_DATABASE_URL='postgresql+psycopg://user:password@127.0.0.1:5432/creditshield_test'
+export CREDITSHIELD_TEST_DATABASE_URL='postgresql+psycopg://admin:password@127.0.0.1:5432/postgres'
 make test-postgres
+```
+
+The runner refuses to change or reuse pre-existing application roles because PostgreSQL roles are cluster-wide; provide a dedicated disposable PostgreSQL cluster with no `creditshield_api`, `creditshield_worker`, `creditshield_migrator` group roles or their login roles. It creates only the roles needed by this test run and drops only those it created after dropping the temporary database. The suite exercises two organizations with overlapping subject UUIDs, client-level isolation, forged GUC attempts, API-key verification/staged rotation/revocation, immutable revisions/audit, idempotency races, worker `SKIP LOCKED` claims and fencing, and fail-closed retention. It tests a fresh install, upgrade from the previous revision, downgrade/re-upgrade and `alembic check`.
+
+Service credentials are managed by the operator CLI. It requires `CREDITSHIELD_MIGRATION_DATABASE_URL` and `CREDITSHIELD_API_KEY_PEPPER`; the newly issued raw token is printed once and must be stored in the bank's secret manager:
+
+```bash
+make service-key ARGS='issue --organization-id <uuid> --integration-id <uuid> --environment test --permissions decision:write,explanation:read'
+make service-key ARGS='rotate --credential-id <uuid>'
+make service-key ARGS='revoke --credential-id <uuid>'
 ```
 
 Compose smoke test creates a unique disposable Compose project and removes only its own test volume on exit. It does not touch the regular `creditshield-local` volume.
@@ -86,7 +108,12 @@ Compose smoke test creates a unique disposable Compose project and removes only 
 - `src/creditshield/api/main.py` exposes only health routes in this stage. Swagger/ReDoc and the runtime OpenAPI endpoint are disabled until the contract and implementation can be released together.
 - The ten feature fields use their exact source names. Only `MonthlyIncome` and `NumberOfDependents` allow `null`. Unknown keys, booleans as numbers, non-finite numbers, negative counts and fractional counts are rejected. Ratios above `1` are preserved rather than clipped.
 - The error envelope carries a stable machine code, safe detail and request trace ID. Request bodies, borrower identifiers, credentials and arbitrary exception text are not written to ordinary logs.
-- `make test-postgres` currently validates a real PostgreSQL connection only. Migrations, runtime/migration roles, row-level security, durable job leasing, retries, fencing and transactional outbox belong to later registered plan stages and are not represented as implemented here.
+- PostgreSQL storage is implemented under `src/creditshield/adapters/persistence/`. `creditshield_api_login` and `creditshield_worker_login` are non-superuser, `NOBYPASSRLS` credentials. The non-login `creditshield_migrator` role owns the schema and is the only role with `BYPASSRLS`; its login is reserved for migrations and operator commands.
+- RLS scope is stored in the private `creditshield_private.tenant_scopes` table, keyed by backend PID and transaction ID. API scope is populated only after PostgreSQL verifies the full token digest and active integration; worker scope is populated only for a currently leased job. User-settable `app.*` GUCs are not used by policies.
+- `decisions.py` atomically registers trusted contexts and decisions, validates the exact ten feature keys, appends optimistic-versioned immutable revisions, supersedes prior explanations and creates durable jobs. Decision contexts/revisions, evidence, projections, review events, receipts, usage and audit records have append-only database triggers.
+- API-key hashes are not readable by API/worker roles. Job claiming uses `FOR UPDATE SKIP LOCKED`, expiring leases and fencing tokens; jobs for superseded revisions are fenced before they can publish results.
+- Retention policies and deletion requests are stored and audited. Physical deletion/anonymization is deliberately disabled: requests are marked `BLOCKED` until legal approvals, external-store coverage, recovery/journal controls and an approved executor exist.
+- `make test-postgres` now runs the full PostgreSQL migration and storage-security suite; `make ci` remains the offline quality/unit/contract/docs gate. Compose E2E is a separate gate.
 
 ## Scope boundaries
 

@@ -7,10 +7,15 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-creditshield}
       POSTGRES_USER: ${POSTGRES_USER:-creditshield}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only-change-me}
+      CREDITSHIELD_API_DB_PASSWORD: ${CREDITSHIELD_API_DB_PASSWORD:-local-api-only-change-me}
+      CREDITSHIELD_WORKER_DB_PASSWORD: ${CREDITSHIELD_WORKER_DB_PASSWORD:-local-worker-only-change-me}
+      CREDITSHIELD_MIGRATION_DB_PASSWORD: ${CREDITSHIELD_MIGRATION_DB_PASSWORD:-local-migration-only-change-me}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./docker/postgres/roles.sql:/roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
@@ -29,7 +34,10 @@ services:
       CREDITSHIELD_ENVIRONMENT: ${CREDITSHIELD_ENVIRONMENT:-local}
       CREDITSHIELD_SERVICE_NAME: ${CREDITSHIELD_SERVICE_NAME:-creditshield-api}
       CREDITSHIELD_LOG_LEVEL: ${CREDITSHIELD_LOG_LEVEL:-INFO}
-      CREDITSHIELD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-creditshield}:${POSTGRES_PASSWORD:-local-only-change-me}@postgres:5432/${POSTGRES_DB:-creditshield}
+      CREDITSHIELD_DATABASE_URL: postgresql+psycopg://creditshield_api_login:${CREDITSHIELD_API_DB_PASSWORD:-local-api-only-change-me}@postgres:5432/${POSTGRES_DB:-creditshield}
+      CREDITSHIELD_API_KEY_PEPPER: ${CREDITSHIELD_API_KEY_PEPPER:-local-test-pepper-change-before-use-000000000000}
+      CREDITSHIELD_SUBJECT_REFERENCE_PEPPER: ${CREDITSHIELD_SUBJECT_REFERENCE_PEPPER:-local-subject-reference-pepper-change-before-use-000000000000}
+      CREDITSHIELD_IDEMPOTENCY_KEY_PEPPER: ${CREDITSHIELD_IDEMPOTENCY_KEY_PEPPER:-local-idempotency-key-pepper-change-before-use-000000000000}
       CREDITSHIELD_DATABASE_POOL_SIZE: ${CREDITSHIELD_DATABASE_POOL_SIZE:-5}
       CREDITSHIELD_DATABASE_MAX_OVERFLOW: ${CREDITSHIELD_DATABASE_MAX_OVERFLOW:-5}
       CREDITSHIELD_DATABASE_CONNECT_TIMEOUT_SECONDS: ${CREDITSHIELD_DATABASE_CONNECT_TIMEOUT_SECONDS:-5}
@@ -56,7 +64,8 @@ services:
       CREDITSHIELD_ENVIRONMENT: ${CREDITSHIELD_ENVIRONMENT:-local}
       CREDITSHIELD_SERVICE_NAME: creditshield-worker
       CREDITSHIELD_LOG_LEVEL: ${CREDITSHIELD_LOG_LEVEL:-INFO}
-      CREDITSHIELD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-creditshield}:${POSTGRES_PASSWORD:-local-only-change-me}@postgres:5432/${POSTGRES_DB:-creditshield}
+      CREDITSHIELD_DATABASE_URL: postgresql+psycopg://creditshield_worker_login:${CREDITSHIELD_WORKER_DB_PASSWORD:-local-worker-only-change-me}@postgres:5432/${POSTGRES_DB:-creditshield}
+      CREDITSHIELD_WORKER_DATABASE_URL: postgresql+psycopg://creditshield_worker_login:${CREDITSHIELD_WORKER_DB_PASSWORD:-local-worker-only-change-me}@postgres:5432/${POSTGRES_DB:-creditshield}
       CREDITSHIELD_DATABASE_POOL_SIZE: 2
       CREDITSHIELD_DATABASE_MAX_OVERFLOW: 1
       CREDITSHIELD_DATABASE_CONNECT_TIMEOUT_SECONDS: ${CREDITSHIELD_DATABASE_CONNECT_TIMEOUT_SECONDS:-5}

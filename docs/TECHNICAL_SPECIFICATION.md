@@ -450,6 +450,28 @@ Trusted-artifact matrix:
 
 Do not assume vendor signatures. Verify signed internal manifest with artifact hash, permitted signers per environment, purpose and revocation. Correctly signed artifact by an unauthorized publisher is rejected. Test root allowed only on isolated lab profile, never production proof.
 
+### 10.8. Implementation status of the storage/access subset (2026-12-14)
+
+This status note records implementation evidence and does not change the normative requirements above or mark their acceptance IDs PASS.
+
+Implemented in the current repository:
+
+- SQLAlchemy 2 async persistence models and Alembic revision chain, with a fresh-install/upgrade/downgrade/re-upgrade check against PostgreSQL 17.
+- Twenty-five tenant-owned tables with forced RLS and composite organization/integration/subject/decision foreign keys.
+- Separate non-superuser API and worker login roles plus a protected migrator role. API/worker do not have `BYPASSRLS`; default privileges revoke future table grants.
+- PostgreSQL role bootstrap validates the complete membership graph in both directions and rejects unexpected memberships or ADMIN/INHERIT/SET flags before changing role attributes/passwords. Only each login's exact `SET ROLE` membership is permitted; the disposable test runner checks the same membership options.
+- Private transaction scope keyed by backend PID and transaction ID. API scope is verified from the full service token digest and active integration; worker scope is derived from a currently leased job. Policies do not trust user-settable `app.*` GUCs.
+- API-key HMAC verification, environment binding, expiry/revocation, rotation lineage and protected operator issue/rotate/revoke CLI. `last_used_at` changes only after successful HMAC verification.
+- Immutable decision contexts/revisions, evidence, projections, review events, receipts, usage and audit rows enforced by database triggers.
+- Audit, outbox and deletion-request rows are bound to the authenticated integration by composite organization/integration foreign keys. Their forced RLS policies require an exact integration and subject scope; legacy rows without a verified integration remain inaccessible to API/worker roles rather than being attributed from a possibly shared subject UUID. Deletion SECURITY DEFINER functions independently enforce the same three-part scope.
+- Atomic decision registration and revision append services. Revision append locks the decision, enforces `expected_version`, preserves the old snapshot, supersedes the old explanation and creates a new durable job. Stale queued/running jobs are marked `SUPERSEDED`; worker completion checks both lease fencing and the current decision revision.
+- Idempotency reservation uniqueness, subject resolution/registration functions, audit append and retention blocking.
+- Worker job claim with `SKIP LOCKED`, bounded lease, attempt limit and fencing token; worker direct table updates are revoked.
+
+Verified locally by `make test-e2e` on a disposable PostgreSQL 17 Compose project: schema creation from empty, upgrade to head (`d4c8f19a2e73`), `alembic check`, downgrade/re-upgrade, same-bank cross-integration isolation for same-subject, NULL-subject and legacy-unattributed audit/outbox/deletion rows, GUC spoof attempt, credential lifecycle, concurrent revision/idempotency/job operations, stale-worker fencing, immutable-row triggers, transaction rollback and fail-closed retention (`2 passed`). `make ci` passes Ruff, strict mypy, 133 unit tests, 55 contract tests, OpenAPI freshness, documentation registry and worker lifecycle.
+
+Still pending and not represented as implemented: API business-route/use-case integration and per-operation authorization, worker polling/Qwen execution and lease renewal, outbox delivery/acknowledgement, organization limits, IP restrictions, mTLS, production KMS/HSM/secret-manager integration, schema-aware readiness, recovery quarantine/restore drills, external legal/CRM attestations and physical deletion/anonymization. The current `/health/ready` checks PostgreSQL reachability; it does not yet prove every dependency required by §10.4. The current worker process remains in standby. Acceptance IDs remain `NOT_TESTED` until their complete frozen acceptance command and evidence artifact pass.
+
 ## 11. Usage, delivery, outbox and review lifecycle
 
 ### 11.1. R01/V5-01: no implicit billing

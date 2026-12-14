@@ -2,7 +2,69 @@
 
 Этот файл — оперативная передача между агентами. Новую запись добавляй сверху после каждой значимой операции; старые записи не удаляй и не переписывай, кроме явной пометки исправления.
 
-## Активная передача — проектный шаг 03 / API contract design
+## Активная передача — устранена межинтеграционная утечка в operational records
+
+- **Дата/время:** 2026-12-14 19:40 (+05:00); автор: ChatGPT / Core + API.
+- **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`.
+- **Ветка / исходный HEAD:** `feat/creditshield-explanations` / `437fa75a03df9770dd48d315a74887581ce34f33`; `git status` до текущей фиксации — набор незакоммиченных изменений шага 04, upstream совпадал с origin.
+- **Изменения:** добавлена Alembic revision `d4c8f19a2e73`; `audit_events`, `outbox_events`, `deletion_requests` получили `integration_id`, composite FK и RLS по organization/integration/exact subject. `lock_deletion_request()` и `block_deletion_request()` проверяют все три scope dimensions. Старые строки без надёжной атрибуции сохраняют NULL integration и не видны API/worker. Добавлены PostgreSQL regression cases для двух интеграций с общим subject, NULL-subject и legacy-unattributed rows. Role bootstrap и test runner отклоняют неожиданные членства app roles и неправильные ADMIN/INHERIT/SET options. Тестовый runner использует настроенный `UV` и для внутренних Alembic-команд.
+- **Решения:** `D-049`, `D-050`; уточнён `D-042`/`D-047`. Новых внешних блокеров не снято; BLK-018–022 остаются открытыми.
+- **Проверки:** `make ci` PASS — Ruff, mypy (31 source files), 133 unit, 55 contract, OpenAPI freshness, docs registry, 1 worker test. `API_PORT=18084 POSTGRES_PORT=15438 make test-e2e` PASS — init SQL отказал внешнему role membership; PostgreSQL 17.12 fresh install → `d4c8f19a2e73` → `alembic check` → downgrade/re-upgrade, integration suite `2 passed`, Compose health/readiness/worker standby/non-root/read-only/graceful shutdown. `git diff --check`, Docker Compose config, shell syntax and `make docs-check` PASS.
+- **Не запускалось:** постоянная/production БД, внешние банковские системы, Qwen inference, полное acceptance suite. Не применялись миграции к сохраняемым БД. Известно видимое SQLAlchemy `SAWarning` при PostgreSQL CheckConstraint reflection; `alembic check` при этом PASS.
+- **Следующее действие:** закончить финальный diff/secrets review, повторить CI/docs и Compose после последних правок, закоммитить проверенный этап, отправить `feat/creditshield-explanations` в origin и проверить GitHub Actions для точного SHA. PR пока невозможен: отдельного `main` ref нет (BLK-001).
+
+---
+
+## Предыдущая передача — шаг 04 до исправления cross-integration RLS
+
+- **Последнее обновление:** 2026-12-14 (+05:00).
+- **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`.
+- **Remote / branch:** `origin https://github.com/Mamin8002/creditshield-api.git`, `feat/creditshield-explanations`.
+- **Последний опубликованный HEAD:** `437fa75a03df9770dd48d315a74887581ce34f33`; текущая реализация шага 04 находится в незакоммиченном рабочем дереве. До следующего этапа нужно завершить diff/secrets review, commit, push и remote CI.
+- **Git identity для своих коммитов:** `mamin8002 <mamin8002@yandex.ru>`.
+- **Текущий статус:** `STAGE_04_IMPLEMENTED / LOCAL_CI_PASS / POSTGRES_17_MATRIX_PASS / COMPOSE_E2E_PASS / NOT_COMMITTED`.
+- **Границы GitHub:** отдельный `main` ref отсутствует; feature branch является default branch. Не создавать `main`, PR, merge, release или production deployment без отдельного основания/разрешения.
+
+### Результат шага 04
+
+Реализован и проверен storage/access subset:
+
+- SQLAlchemy persistence entities и Alembic: начальная схема, tenant security/RLS, привязка context/revision, immutable records и exact revision binding.
+- Composite foreign keys, checks, indexes, organization/integration/subject scope; forced RLS для tenant-owned tables; приватный transaction scope по backend PID + transaction ID; отдельные API/worker/migrator roles и narrowly granted SECURITY DEFINER functions.
+- Атомарные persistence workflows trusted contexts/decisions/revisions/explanations/jobs; optimistic revision checks; PostgreSQL `SKIP LOCKED`, bounded leases, attempt limits и fencing primitives.
+- Full-token + HMAC API-key verification, live permission intersection, organization/integration active-state enforcement; staged no-downtime rotation и explicit revoke; operator CLI; linear rotation lineage enforced by partial unique index `uq_service_api_keys_rotated_from_id`.
+- Organization-bound subject pseudonymization, V5-04 canonical JSON, scoped idempotency with separate pepper, typed append-only audit writer и fail-closed retention/deletion requests.
+- Production/staging reject local DB/pepper defaults; Compose wires API key, subject reference and idempotency peppers separately.
+
+### Фактическая валидация шага 04
+
+- `make ci`: PASS — Ruff format/lint; mypy (31 source files); 100 unit tests; 55 contract tests; OpenAPI freshness; documentation registry (65 baseline + 12 supplemental IDs); worker lifecycle test.
+- `make test-postgres` на PostgreSQL 17.12: PASS — empty install → head → `alembic check` → downgrade to initial schema → re-upgrade; integration suite `2 passed`.
+- Отдельная миграционная проверка duplicate rotation parent: PASS — additive migration завершается SQLSTATE 23505, указывает конфликтного parent и не меняет три существующие строки или Alembic revision.
+- `API_PORT=18084 POSTGRES_PORT=15438 make test-e2e`: PASS — отдельный Compose проект, PostgreSQL healthy, API live/ready, worker standby, UID 10001, read-only filesystem, graceful shutdown, встроенная PostgreSQL matrix `2 passed`.
+- `git diff --check`, Docker Compose config, shell syntax — PASS.
+- Во время `alembic check` остаётся видимая SQLAlchemy `SAWarning` при PostgreSQL CheckConstraint reflection (`dialect_options`); не подавлялась, сам `alembic check` завершился успешно.
+
+### Файлы шага 04
+
+Основные каталоги: `alembic/`, `src/creditshield/adapters/persistence/`, `src/creditshield/domain/canonical_json.py`, `src/creditshield/domain/features.py`, `docker/postgres/`, `scripts/manage_service_api_key.py`, `scripts/run_postgres_tests.py`, `tests/integration/test_storage_security.py`, `tests/unit/test_{audit,canonical_json,idempotency,manage_service_api_key,postgres_runner,retention}.py`, `docs/{tenant-isolation,threat-model,data-retention}.md`. Изменены конфигурация/Compose, worker composition, README и журналы разработки.
+
+### Открытые границы (не считать закрытыми этапом 04)
+
+- BLK-018: runtime `/v1` business routes, application permission middleware, HTTP conflict mapping и atomic business state + outbox use cases.
+- BLK-019: worker polling, lease renewal, Qwen execution, outbox claim/ack/delivery и per-node workload identity.
+- BLK-020: более узкая key-admin database role вместо migrator credential; human operator identity в audit.
+- BLK-021: bank-specific IP allowlist, mTLS и organizational quotas.
+- BLK-022: schema/dependency readiness, restore quarantine и recovery journal/restore drills.
+- Также остаются внешние блокеры данных/модели/Qwen, banking profile, reason catalog, metering policy, legal retention, KMS/HSM и нагрузочные targets (см. `BLOCKERS.md`). Retention executor намеренно не удаляет данные и работает fail-closed.
+
+### Следующее задание
+
+После commit/push и успешного CI шага 04 переходить к промпту № 5: проверить ZIP GiveMeSomeCredit по указанному SHA, структуру/файлы/числа, семантику признаков и аномалии, сформировать leakage-safe grouped split и воспроизводимый train/serve feature pipeline. Не обучать финальную модель (это промпт № 6), не открывать закрытую оценочную часть и не отправлять исходные данные во внешние сервисы. Архив не должен попасть в Git.
+
+---
+
+## Архивная передача — проектный шаг 03 / API contract design
 
 - **Последнее обновление:** 2026-12-13 23:37 (+05:00).
 - **Рабочий каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`.

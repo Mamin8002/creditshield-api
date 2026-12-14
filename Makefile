@@ -1,4 +1,4 @@
-.PHONY: help sync lock format format-check lint type-check test-core test-contract test-postgres test-e2e docs-check contract-check worker-check ci compose-up compose-down
+.PHONY: help sync lock format format-check lint type-check test-core test-contract test-postgres test-e2e docs-check contract-check worker-check db-upgrade db-check db-current service-key ci compose-up compose-down
 
 UV ?= uv
 PYTHON ?= 3.12
@@ -15,6 +15,10 @@ help:
 	  'test-contract    Validate the static OpenAPI contract and feature schema' \
 	  'test-postgres    Run integration checks against a real PostgreSQL URL' \
 	  'test-e2e         Build and smoke-test the local Compose services' \
+	  'db-upgrade       Apply versioned migrations using the protected migrator URL' \
+	  'db-check         Check SQLAlchemy metadata against the live PostgreSQL schema' \
+	  'db-current       Show the current Alembic revision' \
+	  'service-key      Run protected service-key issue/rotate/revoke CLI (ARGS=...)' \
 	  'docs-check       Check required documentation, local links and registry IDs' \
 	  'worker-check     Check worker startup/shutdown lifecycle' \
 	  'ci               Run all available offline checks'
@@ -46,7 +50,22 @@ test-contract:
 
 test-postgres:
 	@test -n "$$CREDITSHIELD_TEST_DATABASE_URL" || (echo 'Set CREDITSHIELD_TEST_DATABASE_URL to a real PostgreSQL database' >&2; exit 2)
-	$(UV) run --frozen pytest -q -m postgres tests/integration
+	UV="$(UV)" $(UV) run --frozen python scripts/run_postgres_tests.py
+
+db-upgrade:
+	@test -n "$$CREDITSHIELD_MIGRATION_DATABASE_URL" || (echo 'Set CREDITSHIELD_MIGRATION_DATABASE_URL' >&2; exit 2)
+	$(UV) run --frozen alembic upgrade head
+
+db-check:
+	@test -n "$$CREDITSHIELD_MIGRATION_DATABASE_URL" || (echo 'Set CREDITSHIELD_MIGRATION_DATABASE_URL' >&2; exit 2)
+	$(UV) run --frozen alembic check
+
+db-current:
+	@test -n "$$CREDITSHIELD_MIGRATION_DATABASE_URL" || (echo 'Set CREDITSHIELD_MIGRATION_DATABASE_URL' >&2; exit 2)
+	$(UV) run --frozen alembic current
+
+service-key:
+	$(UV) run --frozen python scripts/manage_service_api_key.py $(ARGS)
 
 test-e2e:
 	bash scripts/compose_smoke.sh

@@ -1,6 +1,6 @@
 # План разработки CreditShield Core + API
 
-Статус на 2026-12-13: P0 завершён; P1 архитектурная основа и расширенный API v1 design contract реализованы локально и проходят проверки. Проектные шаги 01–02 завершены; шаг 03 (проектирование API/контрактов) подготовлен к фиксации в Git и удалённой CI-проверке. Текущий локальный diff ещё не закоммичен; после commit/push требуется проверить GitHub Actions на точном SHA. Шаг 04 и P2 не начинались. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
+Статус на 2026-12-14: проектные шаги 01–03 завершены; storage/access subset шага 04 реализован локально, включая исправление cross-integration RLS для operational records, и прошёл offline CI, миграционную матрицу на PostgreSQL 17.12 и Compose smoke. Следующий исследовательский этап по данным — GiveMeSomeCredit (шаг 05/P3); его полный прогон зависит от BLK-004/005. P5 целиком остаётся частичным до подключения HTTP use cases, worker polling/lease renewal и outbox delivery. Текущий набор изменений ещё не закоммичен и требует push/CI на точном SHA. План не меняет обязательность требований. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
 
 ## 1. Цель и конечный результат
 
@@ -132,21 +132,22 @@ P2, P3 и P5 можно развивать параллельно после ф�
 
 ### P5 — API, tenant isolation и надёжные задания
 
-Зависимость: P1/P2. Существующий контракт и потребители должны быть обследованы до миграций.
+Зависимость: P1/P2. Существующий контракт и потребители должны быть обследованы до миграций. Статус на 2026-12-14: storage/access subset этапа 04 реализован и проверен на PostgreSQL 17.12 и Compose; найденная same-bank cross-integration утечка в operational records устранена миграцией `d4c8f19a2e73` и negative integration tests. P5 в целом остаётся частичным до HTTP/use-case интеграции, worker loop и outbox delivery.
 
 Малые задачи:
 
-- P5.1 — service credentials, permissions, rotation/revocation и tenant context.
-- P5.2 — PostgreSQL schema, composite keys, RLS policy, runtime/migration/worker roles.
-- P5.3 — Alembic migrations; проверка с нуля и upgrade предыдущей схемы.
-- P5.4 — `POST /v1/decision-contexts`, `POST /v1/decisions`, trusted metadata и immutable snapshots.
-- P5.5 — scoped idempotency, exact decimal canonicalization, fingerprints и бизнес-уникальность.
-- P5.6 — revisions/optimistic version; atomic supersede; late worker fencing.
-- P5.7 — persistent PostgreSQL queue/worker lease, retry budget, recovery, transactional outbox.
-- P5.8 — API/worker lifecycle, request IDs, health live/ready и R10.
-- P5.9 — integration tests на PostgreSQL и конкурентные гонки.
+- [x] P5.1 — service credentials, full-token/HMAC verification, live permission intersection, organization/integration active-state enforcement, staged no-downtime rotation, explicit revoke, operator CLI and protected tenant scope.
+- [x] P5.2 — PostgreSQL schema, composite keys/FKs, forced RLS across tenant tables, private transaction scopes, immutable snapshots/audit and separate API/worker/migrator runtime roles; audit/outbox/deletion records additionally require exact organization/integration/subject scope, un-attributed legacy rows are hidden from API/worker, and role bootstrap rejects unapproved memberships/options.
+- [x] P5.3 — versioned Alembic migrations; isolated fresh install, upgrade, downgrade/re-upgrade, ORM schema check, exact revision binding and partial unique key-rotation lineage index with duplicate preflight.
+- [~] P5.4 — persistence workflows for trusted contexts, decisions, immutable snapshots, explanations and jobs are implemented; HTTP `POST /v1/decision-contexts` and `POST /v1/decisions` routes remain contract-only.
+- [x] P5.5 — scoped idempotency reservation, separate HMAC pepper, canonical numeric/string encoding, exact replay/conflict behavior and business uniqueness are implemented at the persistence layer.
+- [x] P5.6 — immutable revisions, optimistic expected-version checks, atomic explanation supersede and stale-worker fencing.
+- [~] P5.7 — PostgreSQL job queue, `SKIP LOCKED` claims, bounded lease, attempt budget and fencing are implemented; worker polling/Qwen execution, lease renewal, outbox claim/ack and delivery remain pending.
+- [~] P5.8 — process lifecycle, request IDs and live/ready endpoints exist; readiness still checks database reachability only and does not implement full R10 dependency/schema verification.
+- [x] P5.9 — real-PostgreSQL integration tests cover migration paths, tenant/client isolation (including same-bank, same-subject cross-integration reads of audit/outbox/deletion and NULL/legacy-unattributed records), live permission changes, suspended organizations, staged key rotation/branch rejection, revision/idempotency/job races, immutable triggers and retention blocking.
+- [x] P5.10 — append-only audit writer with allowlisted typed metadata, technical actor/resource identifiers and database-aligned result codes; retention/deletion workflow fails closed and never performs unapproved physical erasure.
 
-Критерии: один принятый запрос на точный повтор; 409 при конфликтующем отпечатке; разные банки не видят объекты друг друга; старый worker не пишет в новую revision; запись бизнес-состояния и outbox атомарна.
+Storage/access evidence (2026-12-14): `make ci` PASS (133 unit, 55 contract, 1 worker test; Ruff, mypy, OpenAPI and documentation checks); `API_PORT=18084 POSTGRES_PORT=15438 make test-e2e` PASS on PostgreSQL 17.12 (`2 passed`, fresh schema → head `d4c8f19a2e73` → `alembic check` → downgrade to initial → re-upgrade → head; cross-integration/legacy-unattributed regression cases included). Compose verifies PostgreSQL healthy, API live/ready, worker standby, non-root/read-only containers and graceful stop. Role bootstrap and runner reject unexpected app-role memberships and ADMIN/INHERIT/SET options; `scripts/run_postgres_tests.py` uses the same configurable `UV` executable for nested Alembic commands. The `alembic check` run emits a known SQLAlchemy reflection SAWarning for `dialect_options`; it is not suppressed and the check succeeds. HTTP 409 mapping, business-state + outbox atomicity, Qwen worker execution, key-admin role, network policy and full readiness/restore acceptance remain open; do not mark P5 acceptance IDs PASS yet.
 
 ### P6 — Проекции, сценарии, доставка/учёт и рассмотрение
 

@@ -1,10 +1,10 @@
 # CreditShield Core + API — прогресс
 
-Последнее обновление: 2026-12-13 23:37 (+05:00). Контрактная задача этапа 03 закоммичена и опубликована в `492af7c39ac6b4e5b48a39368a9fede8e1d3f81e`; локальный CI прошёл, GitHub Actions run `49147914323` выполняется (quality job уже PASS).
+Последнее обновление: 2026-12-14 (+05:00). Storage/access subset шага 04 реализован, найденная same-bank cross-integration утечка в operational records устранена миграцией `d4c8f19a2e73` и negative PostgreSQL regression cases. `make ci` и Compose E2E прошли. Изменения пока не закоммичены и не отправлены в GitHub; удалённый CI для текущего набора ещё не запускался.
 
 ## Текущее состояние
 
-**Этап:** проектные шаги 01–02 завершены. Шаг 03 — проектирование API и контрактов — реализован, проверен локально, закоммичен и опубликован; remote CI выполняется. P0/P1 foundation complete; P2 и шаг 04 (PostgreSQL/auth/isolation) не начаты.
+**Этап:** проектные шаги 01–03 завершены. Шаг 04 — PostgreSQL/auth/isolation — локально реализован и проверен, включая exact integration scoping операционных записей. Следующий исследовательский шаг по данным — GiveMeSomeCredit (этап 05/P3), полный прогон зависит от BLK-004/005. P5 целиком остаётся частичным до HTTP/use-case интеграции, worker polling/lease renewal, Qwen execution и outbox delivery.
 
 **Локальный каталог:** `/home/kirill/Документы/ChatGPT/creditshield-api`
 **Целевой remote:** `https://github.com/Mamin8002/creditshield-api.git`
@@ -15,8 +15,29 @@
 
 **P1 implementation commit:** `46a4e04281c1912a5220d1ecfab798586620dce6` (`feat: implement P1 architecture foundation`).
 **P1 handoff commit:** `43ec63316b3e3021b5002d17c0f457c8caeab6c9` (`docs: record P1 implementation state`).
-**Последний опубликованный HEAD:** `492af7c39ac6b4e5b48a39368a9fede8e1d3f81e` (`feat: define CreditShield API v1 contracts`); локальный HEAD, upstream и origin совпадают. Рабочая ветка `feat/creditshield-explanations`; рабочее дерево чистое.
+**Последний опубликованный HEAD:** `437fa75a03df9770dd48d315a74887581ce34f33` (`docs: record API contract handoff`); локальный HEAD, upstream и origin совпадают. Рабочая ветка `feat/creditshield-explanations`; изменения этапа 04 находятся в рабочем дереве и пока не закоммичены.
 Author/committer следующих коммитов: `mamin8002 <mamin8002@yandex.ru>`. Отдельного `main` нет; PR пока не создавался.
+
+## Этап 04 — PostgreSQL, авторизация и изоляция
+
+**Результат:** storage/access subset готов локально; все изменения ещё находятся в рабочем дереве. Ветка `feat/creditshield-explanations`, исходный Git HEAD `437fa75a03df9770dd48d315a74887581ce34f33`; после локальных изменений требуется отдельный commit/push и проверка CI точного опубликованного SHA.
+
+Реализованы SQLAlchemy persistence entities и Alembic migrations; composite FKs/constraints/indexes; forced RLS для tenant-owned tables; приватный transaction scope по backend PID + transaction ID; отдельные API/worker/migrator roles и узкие SECURITY DEFINER функции; immutable decision contexts/revisions/evidence/projections/audit; atomic context/decision/revision/job persistence; optimistic revision checks; durable PostgreSQL queue primitives (`SKIP LOCKED`, bounded lease, attempts, fencing); API key full-token + HMAC verification, live permission intersection, organization/integration active-state enforcement, staged no-downtime rotation и explicit revoke; organization-bound subject HMAC; V5-04 canonical JSON; scoped idempotency; fail-closed retention/deletion requests; restricted audit metadata/identifier validation. Миграция `d4c8f19a2e73` привязала audit/outbox/deletion records к `integration_id`, а их RLS и функции удаления теперь проверяют organization + integration + subject; legacy rows без атрибуции скрыты от API/worker.
+
+Ротация закреплена partial unique index `uq_service_api_keys_rotated_from_id`. Миграция обнаруживает прежние duplicate parents и прекращает upgrade без изменения строк. Аудит key issue/rotate/revoke и business actions использует единый typed writer; события из API/worker транзакции получают integration ID из закрытого scope. Role bootstrap и TEST runner отклоняют неожиданное членство app roles и несовместимые ADMIN/INHERIT/SET options; единственный opt-in reuse проверяет точный набор ролей и членств в unique disposable Compose E2E и выдаёт grants только на временную БД. Runner использует настроенный `UV` для вложенных Alembic-команд.
+
+### Проверки этапа 04
+
+| Проверка | Результат |
+|---|---|
+| `make ci` | PASS: Ruff, mypy (31 source files), 133 unit, 55 contract tests, OpenAPI freshness, docs registry, worker lifecycle |
+| `API_PORT=18084 POSTGRES_PORT=15438 make test-e2e` на отдельном PostgreSQL 17.12 | PASS: init SQL отклоняет постороннее role membership; initial install → head `d4c8f19a2e73` → `alembic check` → downgrade to initial → re-upgrade; integration suite `2 passed`, включая межинтеграционную изоляцию same-subject, NULL и legacy-unattributed rows |
+| Миграция с историческим duplicate rotation parent | PASS: upgrade остановлен с SQLSTATE 23505 и именем индекса; три исходные key rows и Alembic revision остались без изменений |
+| Compose smoke через `make test-e2e` | PASS: отдельный Compose project; PostgreSQL healthy; API `/health/live` и `/health/ready`; worker standby; UID 10001, read-only filesystem, graceful stop |
+| `docker compose --env-file .env.example -f compose.yaml config --quiet` | PASS |
+| `git diff --check` | PASS |
+
+Остаётся видимая SQLAlchemy `SAWarning` во время `alembic check`: reflection PostgreSQL CheckConstraint возвращает `dialect_options`, переданное `CheckConstraint(**const_d)`. Warning не подавлен; `alembic check` завершился успешно. GitHub CI для текущего diff ещё не запускался. Все acceptance IDs остаются `NOT_TESTED`, так как полного acceptance runner/evidence artifacts пока нет.
 
 ## Исходные материалы
 
@@ -112,7 +133,7 @@ Author/committer следующих коммитов: `mamin8002 <mamin8002@yand
 - Workflow `.github/workflows/ci.yml` проверен на удалённом stage-2 SHA; BLK-003 закрыт. После успешного пользовательского push `credential.helper store` сохранил локальную запись (`~/.git-credentials`, mode `0600`); содержимое не читалось. Git хранит PAT в этом файле без шифрования, поэтому доступ к домашнему каталогу должен быть ограничен.
 - `main` ref отсутствует; feature branch является default branch. PR в `main` невозможен до того, как владелец репозитория подготовит согласованный base ref (BLK-001).
 
-## Не выполнено / не подтверждено после P1
+## Архивное состояние после P1 (историческая запись)
 
 - Последний remote SHA `5364dea...`; текущий расширенный API-contract diff локален и ещё не опубликован. Удалённый CI для этого diff не запускался.
 - GitHub Actions run `49139963207` завершился `success` на точном SHA `5364dea8b7f98c7bedcb03e1f5f99c2047759ee6`; все три jobs прошли. [Workflow run](https://github.com/Mamin8002/creditshield-api/actions/runs/49139963207).
@@ -122,4 +143,4 @@ Author/committer следующих коммитов: `mamin8002 <mamin8002@yand
 
 ## Следующее действие
 
-Проверить полный `git diff` и restricted-artifact scan, обновить `HANDOFF.md`/`BLOCKERS.md`, затем создать commit в `feat/creditshield-explanations`, выполнить non-interactive push и проверить точный SHA/все GitHub Actions jobs. Не начинать шаг 04 или P2, не bootstrap-ить `main`, не создавать PR, не выполнять merge/release/deploy.
+Завершить review diff и restricted-artifact scan этапа 04, зафиксировать проверенные изменения в `feat/creditshield-explanations`, отправить ветку и проверить CI на точном SHA. После подтверждения remote CI перейти к шагу 05 — воспроизводимому исследованию и подготовке GiveMeSomeCredit; обучение начинать только по отдельному заданию № 6 и после выполнения условий допуска закрытой выборки. Не создавать `main`, не выполнять merge/release/deploy.
