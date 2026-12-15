@@ -28,3 +28,38 @@ def test_chat_rejects_unknown_feature():
 def test_customer_features_require_all_ten_fields():
     with pytest.raises(Exception):
         CustomerFeatures(age=40)
+
+
+def test_customer_features_reject_fractional_counters():
+    row = {
+        "RevolvingUtilizationOfUnsecuredLines": 0.4,
+        "age": 40,
+        "NumberOfTime30-59DaysPastDueNotWorse": 0.5,
+        "DebtRatio": 0.2,
+        "MonthlyIncome": 5000,
+        "NumberOfOpenCreditLinesAndLoans": 4,
+        "NumberOfTimes90DaysLate": 0,
+        "NumberRealEstateLoansOrLines": 1,
+        "NumberOfTime60-89DaysPastDueNotWorse": 0,
+        "NumberOfDependents": 1,
+    }
+    with pytest.raises(ValueError, match="должен быть целым числом"):
+        CustomerFeatures.model_validate(row)
+
+
+def test_chat_rejects_fractional_count_changes():
+    with pytest.raises(ValueError, match="Целочисленные признаки"):
+        ChatRequest(
+            dialog_id="1234567890123456",
+            message="scenario",
+            feature_changes={"NumberOfOpenCreditLinesAndLoans": 2.5},
+        )
+
+
+def test_chat_accepts_integer_count_changes():
+    request = ChatRequest(
+        dialog_id="1234567890123456",
+        message="scenario",
+        feature_changes={"NumberOfOpenCreditLinesAndLoans": 2},
+    )
+    assert request.feature_changes["NumberOfOpenCreditLinesAndLoans"] == 2

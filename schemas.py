@@ -5,6 +5,17 @@ import math
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
+INTEGER_FEATURES = {
+    "age",
+    "NumberOfTime30-59DaysPastDueNotWorse",
+    "NumberOfOpenCreditLinesAndLoans",
+    "NumberOfTimes90DaysLate",
+    "NumberRealEstateLoansOrLines",
+    "NumberOfTime60-89DaysPastDueNotWorse",
+    "NumberOfDependents",
+}
+
+
 class CustomerFeatures(BaseModel):
     model_config = ConfigDict(extra="forbid")
     RevolvingUtilizationOfUnsecuredLines: Optional[float] = Field(..., description="Доля использованного необеспеченного возобновляемого лимита.")
@@ -23,6 +34,8 @@ class CustomerFeatures(BaseModel):
         for name, value in self.model_dump(by_alias=True).items():
             if value is not None and not math.isfinite(value):
                 raise ValueError(f"{name} должен быть конечным числом")
+            if value is not None and name in INTEGER_FEATURES and not float(value).is_integer():
+                raise ValueError(f"{name} должен быть целым числом")
         return self
 
 
@@ -83,6 +96,9 @@ class ChatRequest(BaseModel):
             raise ValueError(f"Неизвестные признаки: {', '.join(sorted(unknown))}")
         if any(not math.isfinite(v) or v < 0 for v in value.values()):
             raise ValueError("Изменения должны быть конечными неотрицательными числами")
+        fractional = sorted(name for name, number in value.items() if name in INTEGER_FEATURES and not number.is_integer())
+        if fractional:
+            raise ValueError(f"Целочисленные признаки не могут содержать дроби: {', '.join(fractional)}")
         if "age" in value and value["age"] > 120:
             raise ValueError("Возраст должен быть не больше 120 лет")
         return value
