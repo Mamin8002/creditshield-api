@@ -181,12 +181,14 @@ def _create_explanation(features_payload, official_reasons: list[dict[str, str]]
             "items": official_reasons,
         }
         customer_context = build_customer_context(context)
+        customer_context["official_bank_reasons"] = context["official_bank_reasons"]
         approved_text = build_combined_explanation(customer_context, official_reasons)
         narrator = getattr(request.app.state, "narrator", None)
         if narrator is not None:
             explanation = narrator.explain(
                 customer_context, "Объясните, пожалуйста, что означает результат моей заявки и что мне стоит проверить.",
                 fallback=approved_text,
+                require_all_factors=True,
             )
         else:
             explanation = approved_text
@@ -255,6 +257,9 @@ def _chat_with_record(payload: ChatRequest, request: Request, risk_model, record
     history = list(record["history"][-HISTORY_LIMIT:])
     try:
         customer_context = build_customer_context(record["context"])
+        customer_context["official_bank_reasons"] = record["context"].get(
+            "official_bank_reasons", {"status": "unavailable", "items": []}
+        )
         if _restricted_question(payload.message):
             answer = answer_known_question(customer_context, payload.message)
             answer = sanitize_customer_answer(answer, customer_context, payload.message)

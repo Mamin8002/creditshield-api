@@ -538,3 +538,124 @@ def test_qwen_rewrite_guard_rejects_new_financial_claims():
         "История задержек платежей повысила оценку риска. Вам следует закрыть все открытые кредиты.",
         context,
     )
+
+
+def test_agent_police_blocks_leaks_unconfirmed_bank_claims_and_unsafe_advice():
+    from answer_auditors import AgentPolice
+
+    police = AgentPolice()
+    context = {
+        "general_topics": [{"topic": "история задержек платежей", "effect": "в сторону повышения риска"}],
+        "official_bank_reasons": {"status": "unavailable", "items": []},
+    }
+    assert police.review("История задержек платежей повысила оценку риска.", context).passed
+    assert not police.review("Ваш внутренний код: DebtRatio.", context).passed
+    assert not police.review("Банк отказал именно из-за задержек платежей.", context).passed
+    assert not police.review("В официальном сообщении банка указано, что причина — долги.", context).passed
+    assert not police.review("Возраст заёмщика повлиял на решение.", context).passed
+    assert not police.review("Вам следует закрыть все открытые кредиты.", context).passed
+    assert not police.review("В ответе обнаружены внутренние, числовые или закрытые сведения.", context).passed
+
+
+def test_shap_honesty_auditor_checks_each_factor_and_direction():
+    from answer_auditors import ShapHonestyAuditor
+
+    auditor = ShapHonestyAuditor()
+    context = {"general_topics": [
+        {"topic": "история задержек платежей", "effect": "в сторону повышения риска"},
+        {"topic": "соотношение долговых обязательств и дохода", "effect": "в сторону снижения риска"},
+    ]}
+    valid = (
+        "История задержек платежей повысила оценку риска. "
+        "Соотношение долговых обязательств и дохода снизило оценку риска."
+    )
+    checked = auditor.review(valid, context, require_all=True)
+    assert checked.passed
+    assert checked.consistency == 1.0
+
+    wrong_direction = (
+        "История задержек платежей снизила оценку риска. "
+        "Соотношение долговых обязательств и дохода снизило оценку риска."
+    )
+    assert not auditor.review(wrong_direction, context, require_all=True).passed
+
+    invented_factor = (
+        "История задержек платежей повысила оценку риска. "
+        "Возраст заёмщика повысил оценку риска."
+    )
+    assert not auditor.review(invented_factor, context, require_all=True).passed
+
+    omitted = "История задержек платежей повысила оценку риска."
+    assert not auditor.review(omitted, context, require_all=True).passed
+
+
+def test_qwen_retries_until_both_agents_accept_answer(monkeypatch):
+    from narrator import QwenNarrator
+
+    narrator = QwenNarrator("unused-model.gguf")
+    generated = iter([
+        "История задержек платежей снизила оценку риска.",
+        "История задержек платежей повысила оценку риска. Вам следует закрыть все открытые кредиты.",
+        "История задержек платежей повысила оценку риска. Это один из факторов, который заметно отразился на итоговой оценке.",
+    ])
+    calls = []
+
+    def fake_generate(messages, max_tokens=300):
+        calls.append(messages[-1]["content"])
+        return next(generated)
+
+    monkeypatch.setattr(narrator, "_generate", fake_generate)
+    context = {"general_topics": [
+        {"topic": "история задержек платежей", "effect": "в сторону повышения риска", "meaning": "История платежей.", "recommendation": "Сверьте выписки."},
+    ]}
+    answer = narrator.explain(
+        context,
+        "Что больше всего повлияло на оценку?",
+        fallback="История задержек платежей повысила оценку риска.",
+    )
+    assert "повысила оценку риска" in answer
+    assert "закрыть все открытые кредиты" not in answer
+    assert len(calls) == 3
+    assert narrator.last_audit["police_passed"] is True
+    assert narrator.last_audit["shap_auditor_passed"] is True
+
+
+def test_authenticated_bank_reasons_are_passed_to_qwen_context(monkeypatch):
+    monkeypatch.setattr(main, "RiskModel", lambda _path: FakeRiskModel())
+    monkeypatch.setenv("CREDITSHIELD_BANK_API_KEY", "test-bank-secret")
+    monkeypatch.setenv("CREDITSHIELD_ENABLE_QWEN", "1")
+    received = {}
+
+    class CapturingNarrator:
+        def load(self):
+            return None
+
+        def explain(self, context, user_message, history=None, fallback="", require_all_factors=False):
+            received["context"] = context
+            received["require_all_factors"] = require_all_factors
+            return fallback
+
+    monkeypatch.setattr(main, "QwenNarrator", lambda _path: CapturingNarrator())
+    features = {
+        "RevolvingUtilizationOfUnsecuredLines": 0.30,
+        "age": 42,
+        "NumberOfTime30-59DaysPastDueNotWorse": 1,
+        "DebtRatio": 0.25,
+        "MonthlyIncome": 6200,
+        "NumberOfOpenCreditLinesAndLoans": 7,
+        "NumberOfTimes90DaysLate": 0,
+        "NumberRealEstateLoansOrLines": 1,
+        "NumberOfTime60-89DaysPastDueNotWorse": 0,
+        "NumberOfDependents": 1,
+    }
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/bank/explain",
+            json={"features": features, "official_reason_codes": ["payment_history"]},
+            headers={"X-Bank-API-Key": "test-bank-secret"},
+        )
+    assert response.status_code == 200
+    reasons = received["context"]["official_bank_reasons"]
+    assert reasons["status"] == "provided_by_authenticated_bank"
+    assert reasons["items"][0]["title"] == "История платежей"
+    assert received["require_all_factors"] is True
