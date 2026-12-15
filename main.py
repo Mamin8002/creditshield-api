@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import hmac
+import logging
 import time
 import uuid
 from collections import OrderedDict
@@ -17,14 +19,22 @@ from chatbot import (
     build_customer_context,
     build_factor_answer,
     build_scenario_answer,
+    _restricted_question,
     sanitize_customer_answer,
+)
+from bank_reasons import (
+    answer_from_bank_reasons,
+    build_combined_explanation,
+    get_customer_bank_reasons,
 )
 from explainer import build_explanation_context
 from model import RiskModel
-from schemas import ChatRequest, ExplainRequest
+from narrator import QwenNarrator
+from schemas import BankExplainRequest, ChatRequest, ExplainRequest
 
 ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "model_bundle.joblib"
+QWEN_PATH = ROOT / "models" / "Qwen3-1.7B-Q4_K_M.gguf"
 DIALOG_LIMIT = 500
 DIALOG_TTL_SECONDS = 30 * 60
 HISTORY_LIMIT = 12
@@ -35,6 +45,16 @@ async def lifespan(app: FastAPI):
     start = time.perf_counter()
     risk_model = RiskModel(MODEL_PATH)
     app.state.risk_model = risk_model
+    app.state.narrator = None
+    if os.environ.get("CREDITSHIELD_ENABLE_QWEN", "1").strip().lower() not in {"0", "false", "no", "off"}:
+        try:
+            narrator = QwenNarrator(QWEN_PATH)
+            narrator.load()
+            app.state.narrator = narrator
+        except Exception:
+            logging.getLogger("creditshield").exception(
+                "Qwen3 narrator is unavailable; using approved deterministic wording."
+            )
     app.state.dialogs = OrderedDict()
     app.state.dialog_lock = RLock()
     app.state.started_at = time.time()
@@ -62,6 +82,28 @@ def _get_state(request):
 
 def _prediction_context(prediction: dict[str, Any], official_reasons: list[str]) -> dict[str, Any]:
     return build_explanation_context(prediction, official_reasons)
+
+
+def _narrate(request: Request, approved_text: str) -> str:
+    narrator = getattr(request.app.state, "narrator", None)
+    if narrator is None:
+        return approved_text
+    try:
+        return narrator.rewrite(approved_text)
+    except Exception:
+        logging.getLogger("creditshield").exception(
+            "Qwen3 rewrite failed; using approved deterministic wording."
+        )
+        return approved_text
+
+
+def _require_bank_auth(request: Request) -> None:
+    expected = os.environ.get("CREDITSHIELD_BANK_API_KEY", "")
+    supplied = request.headers.get("X-Bank-API-Key", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Банковский API-канал не настроен.")
+    if not supplied or not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Недействительные учётные данные партнёра.")
 
 
 def _process_rss_mb() -> float | None:
@@ -118,17 +160,37 @@ def health(request: Request):
 
 @app.post("/explain", summary="Подготовить клиентское пояснение")
 def explain(payload: ExplainRequest, request: Request):
+    return _create_explanation(payload.features, [], request)
+
+
+@app.post("/bank/explain", summary="Принять заявку и официальные причины от банка")
+def bank_explain(payload: BankExplainRequest, request: Request):
+    _require_bank_auth(request)
+    official_reasons = get_customer_bank_reasons(payload.official_reason_codes)
+    return _create_explanation(payload.features, official_reasons, request)
+
+
+def _create_explanation(features_payload, official_reasons: list[dict[str, str]], request: Request):
     risk_model = _get_state(request)
-    features = payload.features.model_dump(by_alias=True, exclude_none=False)
+    features = features_payload.model_dump(by_alias=True, exclude_none=False)
     try:
         prediction = risk_model.predict(features)
-        # Do not retain client-supplied bank notes: they may contain confidential data.
-        # This public explainer only uses the application's own whitelisted, generic topics.
         context = _prediction_context(prediction, [])
+        context["official_bank_reasons"] = {
+            "status": "provided_by_authenticated_bank" if official_reasons else "unavailable",
+            "items": official_reasons,
+        }
         customer_context = build_customer_context(context)
-        # The first explanation is deterministic: it must accurately describe the
-        # allowlisted local contributions instead of relying on free-form generation.
-        explanation = sanitize_customer_answer(build_factor_answer(customer_context), customer_context)
+        approved_text = build_combined_explanation(customer_context, official_reasons)
+        narrator = getattr(request.app.state, "narrator", None)
+        if narrator is not None:
+            explanation = narrator.explain(
+                customer_context, "Объясните, пожалуйста, что означает результат моей заявки и что мне стоит проверить.",
+                fallback=approved_text,
+            )
+        else:
+            explanation = approved_text
+        explanation = sanitize_customer_answer(explanation, customer_context)
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Не удалось подготовить пояснение. Попробуйте позже.") from exc
 
@@ -137,6 +199,7 @@ def explain(payload: ExplainRequest, request: Request):
         "features": features,
         "prediction": prediction,
         "context": context,
+        "official_reasons": official_reasons,
         "history": [{"role": "assistant", "content": explanation}],
         "created_at": time.time(),
         "lock": RLock(),
@@ -144,6 +207,7 @@ def explain(payload: ExplainRequest, request: Request):
     return {
         "dialog_id": dialog_id,
         "explanation": explanation,
+        "official_reasons_provided": bool(official_reasons),
         "disclaimer": "Это общее пояснение по предоставленной информации, а не банковское решение и не описание внутренних правил банка.",
     }
 
@@ -191,11 +255,21 @@ def _chat_with_record(payload: ChatRequest, request: Request, risk_model, record
     history = list(record["history"][-HISTORY_LIMIT:])
     try:
         customer_context = build_customer_context(record["context"])
-        if scenario is not None and asks_about_scenario(payload.message):
-            answer = build_scenario_answer(customer_context)
-        else:
+        if _restricted_question(payload.message):
             answer = answer_known_question(customer_context, payload.message)
-        answer = sanitize_customer_answer(answer, customer_context, payload.message)
+            answer = sanitize_customer_answer(answer, customer_context, payload.message)
+        elif scenario is not None and asks_about_scenario(payload.message):
+            fallback = build_scenario_answer(customer_context)
+            narrator = getattr(request.app.state, "narrator", None)
+            answer = narrator.explain(customer_context, payload.message, history, fallback) if narrator else fallback
+        else:
+            answer = answer_from_bank_reasons(record.get("official_reasons", []), payload.message)
+            if answer is None:
+                answer = answer_known_question(customer_context, payload.message)
+            fallback = answer
+            narrator = getattr(request.app.state, "narrator", None)
+            answer = narrator.explain(customer_context, payload.message, history, fallback) if narrator else fallback
+            answer = sanitize_customer_answer(answer, customer_context, payload.message)
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Не удалось подготовить ответ. Попробуйте позже.") from exc
 

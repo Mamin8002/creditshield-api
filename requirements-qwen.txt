@@ -1,3 +1,2 @@
-# Optional dependency for offline experimentation with LocalQwen.
-# This package is not required by the customer-facing API.
+# CPU runtime for the primary customer-facing Qwen3 explainer.
 llama-cpp-python>=0.3.8,<0.4

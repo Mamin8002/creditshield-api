@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from enum import Enum
 from typing import Optional
 import math
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -57,6 +58,35 @@ class ExplainRequest(BaseModel):
         }
     })
     features: CustomerFeatures
+
+
+class BankReasonCode(str, Enum):
+    """Partner-neutral reason categories; bank-specific codes must be mapped upstream."""
+
+    PAYMENT_HISTORY = "payment_history"
+    CREDIT_UTILIZATION = "credit_utilization"
+    DEBT_BURDEN = "debt_burden"
+    INCOME_VERIFICATION = "income_verification"
+    ACTIVE_CREDIT_COMMITMENTS = "active_credit_commitments"
+    CREDIT_HISTORY_COMPLETENESS = "credit_history_completeness"
+    APPLICATION_DATA = "application_data"
+
+
+class BankExplainRequest(ExplainRequest):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={
+        "example": {
+            "features": ExplainRequest.model_config["json_schema_extra"]["example"]["features"],
+            "official_reason_codes": ["payment_history", "debt_burden"],
+        }
+    })
+    official_reason_codes: list[BankReasonCode] = Field(default_factory=list, max_length=7)
+
+    @field_validator("official_reason_codes")
+    @classmethod
+    def unique_reason_codes(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError("Коды официальных причин не должны повторяться")
+        return value
 
 
 class ChatRequest(BaseModel):

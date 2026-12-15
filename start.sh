@@ -51,12 +51,20 @@ VENV_PY="$ROOT/.venv/bin/python"
   "$VENV_PY" -m pip install --only-binary=:all: -r requirements.txt
 }
 
+"$VENV_PY" -c 'import llama_cpp' >/dev/null 2>&1 || {
+  log "Installing the CPU-only Qwen3 runtime"
+  "$VENV_PY" -m pip install --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu -r requirements-qwen.txt
+}
+
 log "Checking trained ML model"
 if [[ ! -s models/model_bundle.joblib ]]; then
   [[ -s datasets/training.csv ]] || fail "No models/model_bundle.joblib or datasets/training.csv found."
   log "No trained model bundle found; running one-time training"
   "$VENV_PY" train.py
 fi
+
+log "Checking Qwen3 model file and SHA-256"
+"$VENV_PY" download_qwen.py
 
 log "Starting CreditShield API at http://127.0.0.1:8000"
 log "Swagger documentation: http://127.0.0.1:8000/docs"
