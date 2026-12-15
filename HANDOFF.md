@@ -450,3 +450,12 @@
 ### Следующее конкретное действие
 
 Следующее действие: когда владелец подключит безопасные Git credentials `mamin8002`, выполнить `git push -u origin feat/creditshield-explanations` и сверить remote SHA с локальным HEAD. После bootstrap base ref `main` открыть один PR из опубликованной рабочей ветки и проверить CI. Не переписывать существующие commits, не выполнять merge/release/deploy.
+
+## Запись 2026-12-15 — фиксация API workflow изменений
+
+- Агент: Codex; ветка `feat/creditshield-explanations`; HEAD `80909ffd130c1942f3557a76e9ff4bb08087823d`; после commit рабочее дерево чистое, push в origin выполнен.
+- Зафиксированы изменения API/dialog/question/delivery/outbox, миграция `9b7d4e2a6f31`, контракт review-created и тесты. Исправлен конфликт чтения объяснения: GET не выпускает delivery token, согласован с R01.
+- Решения: действующие D-054 и нормативный R01; новых решений не принято. Блокеры GMSC source/terms, isolation и model acceptance остаются открытыми.
+- Проверки: `git diff --check` PASS, `git diff --cached --check` PASS, staged paths проверены на ZIP/CSV/GGUF/.env/keys; `make ci` PASS: 891 unit, 42 ML synthetic, 58 contract, 15 worker; Ruff, mypy, OpenAPI/docs PASS. Автор и коммитер `mamin8002 <mamin8002@yandex.ru>`.
+- Не запускались на данном commit: PostgreSQL/Compose E2E, реальное GMSC обучение, Qwen inference, полный acceptance. `gh` CLI недоступен; Git push выполнен существующей credential chain, remote SHA ещё требует сверки.
+- Следующее действие: выполнить `make test-e2e` на `80909ff`, затем сверить remote SHA и CI; критерий — успешные PostgreSQL/Compose проверки и совпадение remote ref.
