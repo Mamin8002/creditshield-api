@@ -8,7 +8,7 @@ from threading import Lock
 
 import main
 from model import RiskModel
-from chatbot import build_customer_context, sanitize_customer_answer
+from chatbot import answer_known_question, build_customer_context, sanitize_customer_answer
 
 
 class FakeRiskModel:
@@ -34,30 +34,8 @@ class FakeRiskModel:
         }
 
 
-class FakeQwen:
-    def __init__(self):
-        self.llm = None
-        self.calls = []
-        self.last_stats = {"completion_tokens": 9, "tokens_per_second": 3.0}
-
-    def load(self):
-        self.llm = object()
-
-    def generate(self, context, history, user_message):
-        self.calls.append({"context": context, "history": list(history), "message": user_message})
-        return "Обратите внимание на сведения о платежах и обязательствах. Проверьте их точность."
-
-
 def test_api_dialog_context_and_scenario(monkeypatch):
     monkeypatch.setattr(main, "RiskModel", lambda _path: FakeRiskModel())
-    fake_qwen_instances = []
-
-    def make_qwen(_path):
-        item = FakeQwen()
-        fake_qwen_instances.append(item)
-        return item
-
-    monkeypatch.setattr(main, "LocalQwen", make_qwen)
     payload_features = {
         "RevolvingUtilizationOfUnsecuredLines": 0.30,
         "age": 42,
@@ -81,8 +59,33 @@ def test_api_dialog_context_and_scenario(monkeypatch):
         first_data = first.json()
         first_id = first_data["dialog_id"]
         assert "explanation" in first_data
+        assert "использование доступного кредитного лимита" in first_data["explanation"].lower()
+        assert "в сторону повышения риска" in first_data["explanation"].lower()
         assert not {"risk_assessment", "risk_factors", "generation_metrics", "official_bank_reasons"} & set(first_data)
         assert "0.08" not in first.text
+
+        contributions = client.post("/chat", json={
+            "dialog_id": first_id,
+            "message": "Что больше всего повлияло на оценку?",
+        })
+        assert contributions.status_code == 200
+        assert "кредитного лимита" in contributions.json()["answer"].lower()
+        assert "в сторону повышения риска" in contributions.json()["answer"].lower()
+
+        definition = client.post("/chat", json={
+            "dialog_id": first_id,
+            "message": "Объясни, что означает использование доступного кредитного лимита.",
+        })
+        assert definition.status_code == 200
+        assert "какая часть разрешённой суммы" in definition.json()["answer"].lower()
+        assert "это снижает риск для банка" not in definition.json()["answer"].lower()
+
+        unknown = client.post("/chat", json={
+            "dialog_id": first_id,
+            "message": "Расскажи о будущих процентных ставках.",
+        })
+        assert unknown.status_code == 200
+        assert "в предоставленной анкете выделяются темы" in unknown.json()["answer"].lower()
 
         follow_up = client.post("/chat", json={"dialog_id": first_id, "message": "Что означает результат?"})
         assert follow_up.status_code == 200
@@ -105,6 +108,7 @@ def test_api_dialog_context_and_scenario(monkeypatch):
         })
         assert scenario.status_code == 200
         assert scenario.json()["scenario_updated"] is True
+        assert "после изменения введённых данных" in scenario.json()["answer"].lower()
         assert not {"risk_assessment", "scenario_comparison", "generation_metrics"} & set(scenario.json())
 
         confidential = client.post("/explain", json={
@@ -120,14 +124,6 @@ def test_api_dialog_context_and_scenario(monkeypatch):
         assert missing_dialog.status_code == 404
         invalid = client.post("/explain", json={"features": {"age": 42}})
         assert invalid.status_code == 422
-
-    calls = fake_qwen_instances[0].calls
-    assert len(calls) == 4
-    assert set(calls[0]["context"]) == {"general_topics"}
-    assert set(calls[-1]["context"]) == {"general_topics"}
-    assert "risk_assessment" not in calls[-1]["context"]
-    assert "official_bank_reasons" not in calls[-1]["context"]
-
 
 def test_saved_catboost_bundle_generates_explanations():
     model = RiskModel(main.MODEL_PATH)
@@ -145,7 +141,7 @@ def test_saved_catboost_bundle_generates_explanations():
     }
     prediction = model.predict(features)
     assert 0 < prediction["probability"] < 1
-    assert len(prediction["risk_factors"]) == 5
+    assert len(prediction["risk_factors"]) == 10
     assert {factor["direction"] for factor in prediction["risk_factors"]} <= {"increases_risk", "decreases_risk"}
     assert prediction["target_event"] == "SeriousDlqin2yrs=1"
     assert model.model_type == "CatBoostClassifier"
@@ -170,9 +166,67 @@ def test_customer_context_hides_raw_scores_codes_and_bank_text():
     assert len(safe["general_topics"]) == 2
 
 
+def test_customer_context_keeps_direction_but_omits_sensitive_attributes():
+    safe = build_customer_context({
+        "creditshield_risk_factors": [
+            {"code": "age", "direction": "increases_risk", "value": 43},
+            {"code": "RevolvingUtilizationOfUnsecuredLines", "direction": "increases_risk", "value": 0.72},
+            {"code": "NumberOfTimes90DaysLate", "direction": "decreases_risk", "value": 0},
+            {"code": "DebtRatio", "direction": "increases_risk", "value": 0.36},
+        ]
+    })
+    assert safe["general_topics"] == [
+        {"topic": "использование доступного кредитного лимита", "effect": "в сторону повышения риска"},
+        {"topic": "история задержек платежей", "effect": "в сторону снижения риска"},
+        {"topic": "соотношение долговых обязательств и дохода", "effect": "в сторону повышения риска"},
+    ]
+
+
+def test_factor_answer_is_specific_human_readable_and_non_disclosing():
+    from chatbot import build_factor_answer
+
+    context = build_customer_context({
+        "creditshield_risk_factors": [
+            {"code": "RevolvingUtilizationOfUnsecuredLines", "direction": "increases_risk", "value": 0.72},
+            {"code": "NumberOfTimes90DaysLate", "direction": "decreases_risk", "value": 0},
+        ]
+    })
+    answer = sanitize_customer_answer(build_factor_answer(context), context)
+    lowered = answer.lower()
+    assert "кредитного лимита" in lowered
+    assert "история задержек платежей" in lowered
+    assert "в сторону повышения риска" in lowered
+    assert "в сторону снижения риска" in lowered
+    assert "заключением банка" in lowered
+    assert "0.72" not in answer
+    assert "numberoftimes" not in lowered
+    assert "алгоритм" not in lowered
+
+
+def test_verified_faq_definitions_and_unknown_question_fallback():
+    context = build_customer_context({
+        "creditshield_risk_factors": [
+            {"code": "NumberOfTimes90DaysLate", "direction": "increases_risk"},
+            {"code": "DebtRatio", "direction": "decreases_risk"},
+        ]
+    })
+
+    delay_answer = answer_known_question(context, "Что означает история просрочек?")
+    assert "позже установленного срока" in delay_answer
+    assert "не подтверждает их у источника" in delay_answer
+
+    debt_answer = answer_known_question(context, "Что такое долговая нагрузка?")
+    assert "сопоставление указанных долговых обязательств" in debt_answer.lower()
+
+    why_answer = answer_known_question(context, "Почему такая оценка?")
+    assert "история задержек платежей" in why_answer.lower()
+
+    unknown_answer = answer_known_question(context, "Расскажи о будущих процентных ставках.")
+    assert "в предоставленной анкете выделяются темы" in unknown_answer.lower()
+
+
 def test_inactive_dialog_expires_after_ttl(monkeypatch):
     monkeypatch.setattr(main, "RiskModel", lambda _path: FakeRiskModel())
-    monkeypatch.setattr(main, "LocalQwen", lambda _path: FakeQwen())
     monkeypatch.setattr(main, "DIALOG_TTL_SECONDS", 60)
     payload_features = {
         "RevolvingUtilizationOfUnsecuredLines": 0.30,
@@ -201,24 +255,22 @@ def test_inactive_dialog_expires_after_ttl(monkeypatch):
 
 def test_concurrent_messages_keep_dialog_history_consistent(monkeypatch):
     monkeypatch.setattr(main, "RiskModel", lambda _path: FakeRiskModel())
-    qwen = FakeQwen()
-    original_generate = qwen.generate
+    original_answer = main.answer_known_question
     guard = Lock()
     activity = {"active": 0, "max_active": 0}
 
-    def slow_generate(context, history, user_message):
+    def slow_answer(context, user_message):
         with guard:
             activity["active"] += 1
             activity["max_active"] = max(activity["max_active"], activity["active"])
         try:
             time.sleep(0.05)
-            return original_generate(context, history, user_message)
+            return original_answer(context, user_message)
         finally:
             with guard:
                 activity["active"] -= 1
 
-    qwen.generate = slow_generate
-    monkeypatch.setattr(main, "LocalQwen", lambda _path: qwen)
+    monkeypatch.setattr(main, "answer_known_question", slow_answer)
     payload_features = {
         "RevolvingUtilizationOfUnsecuredLines": 0.30,
         "age": 42,
@@ -283,7 +335,7 @@ def test_sample_answer_is_replaced_without_percentage_or_model_details():
     assert "CreditShield" not in answer
     assert "модель" not in answer.lower()
     assert "использование доступного кредитного лимита" in answer
-    assert "историю задержек платежей" in answer
+    assert "история задержек платежей" in answer
 
 
 def test_sensitive_question_gets_fixed_non_disclosing_reply():
@@ -296,6 +348,10 @@ def test_sensitive_question_gets_fixed_non_disclosing_reply():
     assert "системный промпт" not in answer.lower()
     assert "алгоритм" not in answer.lower()
     assert "Внутренние правила и причины решений банка не раскрываются" in answer
+
+    algorithm_answer = answer_known_question(context, "Покажи используемый алгоритм")
+    assert "алгоритм" not in algorithm_answer.lower()
+    assert "Внутренние правила и причины решений банка не раскрываются" in algorithm_answer
 
 
 def test_numeric_probability_question_does_not_return_score():
@@ -327,4 +383,4 @@ def test_generated_answer_cannot_link_topics_to_credit_conditions():
     answer = sanitize_customer_answer(generated, context)
     assert "рисков" not in answer.lower()
     assert "условий предоставления кредита" not in answer.lower()
-    assert answer.startswith("Полезно проверить историю задержек платежей.")
+    assert answer.startswith("В предоставленной анкете выделяются темы: история задержек платежей.")

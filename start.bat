@@ -19,10 +19,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
   "}; " ^
   "$venv=Join-Path (Get-Location) '.venv\Scripts\python.exe'; " ^
   "if (-not (Test-Path $venv)) { & $pythonCommand @pythonArgs -m venv .venv; if ($LASTEXITCODE -ne 0) { throw 'Virtual environment creation failed' } }; " ^
-  "& $venv -c 'import fastapi, pandas, sklearn, catboost, llama_cpp' 2>$null; " ^
-  "if ($LASTEXITCODE -ne 0) { & $venv -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { throw 'pip upgrade failed' }; & $venv -m pip install --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu -r requirements.txt; if ($LASTEXITCODE -ne 0) { throw 'Binary dependency installation failed (no compiler is used)' } }; " ^
+  "& $venv -c 'import fastapi, uvicorn, pydantic, numpy, pandas, sklearn, catboost, joblib' 2>$null; " ^
+  "if ($LASTEXITCODE -ne 0) { & $venv -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { throw 'pip upgrade failed' }; & $venv -m pip install --only-binary=:all: -r requirements.txt; if ($LASTEXITCODE -ne 0) { throw 'Binary dependency installation failed (no compiler is used)' } }; " ^
   "if (-not (Test-Path 'models\model_bundle.joblib')) { if (-not (Test-Path 'datasets\training.csv')) { throw 'No trained model bundle or datasets\training.csv found' }; & $venv train.py; if ($LASTEXITCODE -ne 0) { throw 'ML training failed' } }; " ^
-  "& $venv download_qwen.py; if ($LASTEXITCODE -ne 0) { throw 'Qwen3 download or checksum verification failed' }; " ^
   "Write-Host 'CreditShield API: http://127.0.0.1:8000'; Write-Host 'Swagger: http://127.0.0.1:8000/docs'; & $venv main.py; if ($LASTEXITCODE -ne 0) { throw 'API startup failed' }"
 if errorlevel 1 (
   echo.

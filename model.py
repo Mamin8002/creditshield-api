@@ -108,7 +108,7 @@ class RiskModel:
         except Exception as exc:
             raise RuntimeError(f"Не удалось рассчитать локальные вклады признаков: {exc}") from exc
 
-    def predict(self, features: dict[str, Any], top_n: int = 5) -> dict[str, Any]:
+    def predict(self, features: dict[str, Any], top_n: int = 10) -> dict[str, Any]:
         frame = self._frame(features)
         raw_probability = self._raw_probability(frame)
         probability = self._calibrated_probability(raw_probability)

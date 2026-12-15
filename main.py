@@ -11,14 +11,20 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 
-from chatbot import LocalQwen, build_customer_context, sanitize_customer_answer
+from chatbot import (
+    answer_known_question,
+    asks_about_scenario,
+    build_customer_context,
+    build_factor_answer,
+    build_scenario_answer,
+    sanitize_customer_answer,
+)
 from explainer import build_explanation_context
-from model import FEATURES, RiskModel
+from model import RiskModel
 from schemas import ChatRequest, ExplainRequest
 
 ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "model_bundle.joblib"
-QWEN_PATH = ROOT / "models" / "Qwen3-1.7B-Q4_K_M.gguf"
 DIALOG_LIMIT = 500
 DIALOG_TTL_SECONDS = 30 * 60
 HISTORY_LIMIT = 12
@@ -28,10 +34,7 @@ HISTORY_LIMIT = 12
 async def lifespan(app: FastAPI):
     start = time.perf_counter()
     risk_model = RiskModel(MODEL_PATH)
-    qwen = LocalQwen(QWEN_PATH)
-    qwen.load()
     app.state.risk_model = risk_model
-    app.state.qwen = qwen
     app.state.dialogs = OrderedDict()
     app.state.dialog_lock = RLock()
     app.state.started_at = time.time()
@@ -52,7 +55,7 @@ app = FastAPI(
 
 def _get_state(request):
     try:
-        return request.app.state.risk_model, request.app.state.qwen
+        return request.app.state.risk_model
     except AttributeError as exc:
         raise HTTPException(status_code=503, detail="Модели ещё не загружены.") from exc
 
@@ -115,7 +118,7 @@ def health(request: Request):
 
 @app.post("/explain", summary="Подготовить клиентское пояснение")
 def explain(payload: ExplainRequest, request: Request):
-    risk_model, qwen = _get_state(request)
+    risk_model = _get_state(request)
     features = payload.features.model_dump(by_alias=True, exclude_none=False)
     try:
         prediction = risk_model.predict(features)
@@ -123,12 +126,9 @@ def explain(payload: ExplainRequest, request: Request):
         # This public explainer only uses the application's own whitelisted, generic topics.
         context = _prediction_context(prediction, [])
         customer_context = build_customer_context(context)
-        generated = qwen.generate(
-            context=customer_context,
-            history=[],
-            user_message="Объясни клиенту результат этой заявки простым русским языком. Покажи, что известно, какие факторы связаны с оценкой CreditShield, что можно проверить и что нельзя заключить о решении банка.",
-        )
-        explanation = sanitize_customer_answer(generated, customer_context)
+        # The first explanation is deterministic: it must accurately describe the
+        # allowlisted local contributions instead of relying on free-form generation.
+        explanation = sanitize_customer_answer(build_factor_answer(customer_context), customer_context)
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Не удалось подготовить пояснение. Попробуйте позже.") from exc
 
@@ -150,7 +150,7 @@ def explain(payload: ExplainRequest, request: Request):
 
 @app.post("/chat", summary="Продолжить диалог по заявке")
 def chat(payload: ChatRequest, request: Request):
-    risk_model, qwen = _get_state(request)
+    risk_model = _get_state(request)
     record = _get_dialog(request, payload.dialog_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Диалог не найден или срок его хранения в памяти завершился.")
@@ -161,10 +161,10 @@ def chat(payload: ChatRequest, request: Request):
         with request.app.state.dialog_lock:
             if request.app.state.dialogs.get(payload.dialog_id) is not record:
                 raise HTTPException(status_code=404, detail="Диалог больше недоступен.")
-        return _chat_with_record(payload, request, risk_model, qwen, record)
+        return _chat_with_record(payload, request, risk_model, record)
 
 
-def _chat_with_record(payload: ChatRequest, request: Request, risk_model, qwen, record: dict[str, Any]):
+def _chat_with_record(payload: ChatRequest, request: Request, risk_model, record: dict[str, Any]):
 
     scenario = None
     if payload.feature_changes:
@@ -191,16 +191,11 @@ def _chat_with_record(payload: ChatRequest, request: Request, risk_model, qwen, 
     history = list(record["history"][-HISTORY_LIMIT:])
     try:
         customer_context = build_customer_context(record["context"])
-        generated = qwen.generate(
-            context=customer_context,
-            history=history,
-            user_message=payload.message,
-        )
-        answer = sanitize_customer_answer(
-            generated,
-            customer_context,
-            payload.message,
-        )
+        if scenario is not None and asks_about_scenario(payload.message):
+            answer = build_scenario_answer(customer_context)
+        else:
+            answer = answer_known_question(customer_context, payload.message)
+        answer = sanitize_customer_answer(answer, customer_context, payload.message)
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Не удалось подготовить ответ. Попробуйте позже.") from exc
 

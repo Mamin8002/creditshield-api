@@ -45,10 +45,10 @@ if [[ ! -x .venv/bin/python ]]; then
   "$PYTHON" -m venv .venv
 fi
 VENV_PY="$ROOT/.venv/bin/python"
-"$VENV_PY" -c 'import fastapi, pandas, sklearn, catboost, llama_cpp' >/dev/null 2>&1 || {
-  log "Installing Python dependencies (CPU-only llama.cpp runtime)"
+"$VENV_PY" -c 'import fastapi, uvicorn, pydantic, numpy, pandas, sklearn, catboost, joblib' >/dev/null 2>&1 || {
+  log "Installing Python dependencies"
   "$VENV_PY" -m pip install --upgrade pip
-  "$VENV_PY" -m pip install --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu -r requirements.txt
+  "$VENV_PY" -m pip install --only-binary=:all: -r requirements.txt
 }
 
 log "Checking trained ML model"
@@ -57,9 +57,6 @@ if [[ ! -s models/model_bundle.joblib ]]; then
   log "No trained model bundle found; running one-time training"
   "$VENV_PY" train.py
 fi
-
-log "Checking local Qwen3 model"
-"$VENV_PY" download_qwen.py
 
 log "Starting CreditShield API at http://127.0.0.1:8000"
 log "Swagger documentation: http://127.0.0.1:8000/docs"
