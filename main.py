@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 
-from chatbot import LocalQwen
+from chatbot import LocalQwen, build_customer_context, sanitize_customer_answer
 from explainer import build_explanation_context
 from model import FEATURES, RiskModel
 from schemas import ChatRequest, ExplainRequest
@@ -43,8 +43,8 @@ app = FastAPI(
     title="CreditShield API",
     version="1.0.0",
     description=(
-        "Локальный MVP для объяснения факторов риска серьёзной просрочки. "
-        "Оценка CreditShield не является вероятностью отказа банка и не устанавливает официальную причину отказа."
+        "Сервис подготавливает понятные клиентские пояснения по предоставленной информации. "
+        "Он не раскрывает внутренние правила, системы или причины решений банка."
     ),
     lifespan=lifespan,
 )
@@ -74,15 +74,6 @@ def _process_rss_mb() -> float | None:
     return None
 
 
-def _public_risk(prediction: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "probability": prediction["probability"],
-        "target_event": prediction["target_event"],
-        "target_definition": prediction["target_definition"],
-        "model_version": prediction["model_version"],
-    }
-
-
 def _store_dialog(request, dialog_id: str, record: dict[str, Any]) -> None:
     dialogs = request.app.state.dialogs
     with request.app.state.dialog_lock:
@@ -109,39 +100,37 @@ def _get_dialog(request, dialog_id: str) -> dict[str, Any] | None:
         return record
 
 
-@app.get("/health", summary="Состояние API и моделей")
+@app.get("/health", summary="Доступность сервиса")
 def health(request: Request):
     try:
-        risk_model, qwen = _get_state(request)
+        _get_state(request)
         return {
             "status": "ok",
-            "ml_model": {"loaded": True, "version": risk_model.model_version, "type": risk_model.model_type},
-            "language_model": {"loaded": qwen.llm is not None, "name": "Qwen3-1.7B-Q4_K_M", "runtime": "llama-cpp-python"},
-            "uptime_seconds": round(time.time() - request.app.state.started_at, 1),
-            "startup_seconds": request.app.state.startup_seconds,
-            "process_memory_mb": _process_rss_mb(),
-            "last_generation": qwen.last_stats,
         }
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Проверка моделей не пройдена: {exc}") from exc
+        raise HTTPException(status_code=503, detail="Сервис временно недоступен.") from exc
 
 
-@app.post("/explain", summary="Оценить риск и объяснить факторы")
+@app.post("/explain", summary="Подготовить клиентское пояснение")
 def explain(payload: ExplainRequest, request: Request):
     risk_model, qwen = _get_state(request)
     features = payload.features.model_dump(by_alias=True, exclude_none=False)
     try:
         prediction = risk_model.predict(features)
-        context = _prediction_context(prediction, payload.official_bank_reasons)
-        explanation = qwen.generate(
-            context=context,
+        # Do not retain client-supplied bank notes: they may contain confidential data.
+        # This public explainer only uses the application's own whitelisted, generic topics.
+        context = _prediction_context(prediction, [])
+        customer_context = build_customer_context(context)
+        generated = qwen.generate(
+            context=customer_context,
             history=[],
             user_message="Объясни клиенту результат этой заявки простым русским языком. Покажи, что известно, какие факторы связаны с оценкой CreditShield, что можно проверить и что нельзя заключить о решении банка.",
         )
+        explanation = sanitize_customer_answer(generated, customer_context)
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Не удалось сформировать объяснение: {exc}") from exc
+        raise HTTPException(status_code=503, detail="Не удалось подготовить пояснение. Попробуйте позже.") from exc
 
     dialog_id = str(uuid.uuid4())
     _store_dialog(request, dialog_id, {
@@ -154,13 +143,8 @@ def explain(payload: ExplainRequest, request: Request):
     })
     return {
         "dialog_id": dialog_id,
-        "risk_assessment": _public_risk(prediction),
-        "risk_factors": prediction["risk_factors"],
         "explanation": explanation,
-        "recommendations": context["recommendations"],
-        "official_bank_reasons": context["official_bank_reasons"],
-        "disclaimer": context["disclosure"],
-        "generation_metrics": dict(qwen.last_stats),
+        "disclaimer": "Это общее пояснение по предоставленной информации, а не банковское решение и не описание внутренних правил банка.",
     }
 
 
@@ -190,7 +174,7 @@ def _chat_with_record(payload: ChatRequest, request: Request, risk_model, qwen, 
             previous = record["prediction"]
             updated_prediction = risk_model.predict(updated_features)
         except Exception as exc:
-            raise HTTPException(status_code=422, detail=f"Не удалось пересчитать сценарий: {exc}") from exc
+            raise HTTPException(status_code=422, detail="Не удалось обработать изменение данных.") from exc
         delta = round(updated_prediction["probability"] - previous["probability"], 6)
         scenario = {
             "changed_features": payload.feature_changes,
@@ -206,13 +190,19 @@ def _chat_with_record(payload: ChatRequest, request: Request, risk_model, qwen, 
 
     history = list(record["history"][-HISTORY_LIMIT:])
     try:
-        answer = qwen.generate(
-            context=record["context"],
+        customer_context = build_customer_context(record["context"])
+        generated = qwen.generate(
+            context=customer_context,
             history=history,
             user_message=payload.message,
         )
+        answer = sanitize_customer_answer(
+            generated,
+            customer_context,
+            payload.message,
+        )
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Локальная Qwen3 не смогла сформировать ответ: {exc}") from exc
+        raise HTTPException(status_code=503, detail="Не удалось подготовить ответ. Попробуйте позже.") from exc
 
     record["history"] = (history + [
         {"role": "user", "content": payload.message},
@@ -222,9 +212,7 @@ def _chat_with_record(payload: ChatRequest, request: Request, risk_model, qwen, 
     return {
         "dialog_id": payload.dialog_id,
         "answer": answer,
-        "risk_assessment": _public_risk(record["prediction"]),
-        "scenario_comparison": scenario,
-        "generation_metrics": dict(qwen.last_stats),
+        "scenario_updated": scenario is not None,
     }
 
 

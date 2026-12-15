@@ -53,20 +53,10 @@ class ExplainRequest(BaseModel):
                 "NumberRealEstateLoansOrLines": 1,
                 "NumberOfTime60-89DaysPastDueNotWorse": 0,
                 "NumberOfDependents": 1
-            },
-            "official_bank_reasons": []
+            }
         }
     })
     features: CustomerFeatures
-    official_bank_reasons: list[str] = Field(default_factory=list, max_length=8, description="Официальные причины, полученные интегратором от банка. Не передавайте предположения.")
-
-    @field_validator("official_bank_reasons")
-    @classmethod
-    def clean_reasons(cls, value):
-        cleaned = [item.strip() for item in value]
-        if any(not item for item in cleaned):
-            raise ValueError("Пустые официальные причины недопустимы")
-        return cleaned
 
 
 class ChatRequest(BaseModel):
