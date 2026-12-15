@@ -155,6 +155,8 @@ def test_swagger_and_openapi_are_enabled_only_for_local_and_test() -> None:
         "idempotency_key_pepper": SecretStr(
             "production-idempotency-pepper-value-that-is-long-enough"
         ),
+        "dialog_ttl_seconds": 3600,
+        "dialog_max_messages": 20,
     }
     production = create_app(Settings(_env_file=None, environment="production", **secure_settings))
     staging = create_app(Settings(_env_file=None, environment="staging", **secure_settings))

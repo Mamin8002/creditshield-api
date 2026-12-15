@@ -17,7 +17,6 @@ from creditshield.adapters.persistence.delivery_workflows import (
     _receipt_result,
 )
 from creditshield.adapters.persistence.questions_workflows import (
-    QuestionSessionUnavailable,
     SQLAlchemyQuestionWorkflowGateway,
     _question_business_body,
     _question_content,
@@ -116,18 +115,21 @@ def test_question_content_keeps_user_text_or_a_typed_intent_representation() -> 
     assert content == '{"intent":"DISPUTED_DATA","parameters":{"field":"DebtRatio"}}'
 
 
-def test_question_without_an_existing_dialog_fails_closed_before_database_access() -> None:
+def test_question_without_an_existing_dialog_enters_transactional_creation_path() -> None:
+    class TransactionStarted(RuntimeError):
+        pass
+
     class Database:
         @asynccontextmanager
         async def tenant_transaction(self, **_kwargs):
-            raise AssertionError("the database must not be accessed without a dialog")
+            raise TransactionStarted("first-question creation requires a tenant transaction")
             yield None
 
     gateway = SQLAlchemyQuestionWorkflowGateway(
         Database(),
         idempotency_pepper="p" * 32,  # type: ignore[arg-type]
     )
-    with pytest.raises(QuestionSessionUnavailable, match="retention and expiry"):
+    with pytest.raises(TransactionStarted, match="tenant transaction"):
         asyncio.run(
             gateway.ask_question(
                 service_token="token",

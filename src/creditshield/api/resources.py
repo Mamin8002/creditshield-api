@@ -25,6 +25,7 @@ from creditshield.api.schemas import (
 )
 from creditshield.application.decisions import AuthenticationFailure, RevisionConflictError
 from creditshield.application.resources import (
+    DialogExpired,
     ResourceConflict,
     open_review,
     read_dialog,
@@ -94,6 +95,18 @@ async def get_dialog(
             status_code=403,
             code="PERMISSION_DENIED",
             detail="The requested operation is not permitted.",
+        ) from exc
+    except DialogExpired as exc:
+        raise ApiProblem(
+            status_code=410,
+            code="DIALOG_EXPIRED",
+            detail="The dialog has expired and cannot accept further messages.",
+        ) from exc
+    except ResourceConflict as exc:
+        raise ApiProblem(
+            status_code=409,
+            code="DIALOG_UNAVAILABLE",
+            detail="The dialog is no longer active.",
         ) from exc
     except (RuntimeError, ValueError) as exc:
         raise ApiProblem(

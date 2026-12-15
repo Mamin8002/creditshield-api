@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Literal, cast
 from uuid import UUID
 
@@ -27,6 +28,7 @@ class ClaimedOutboxEvent:
     event_version: int
     outcome: Literal["READY", "CREATED"]
     fencing_token: int
+    occurred_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 async def claim_next_outbox_event(
@@ -59,6 +61,19 @@ async def claim_next_outbox_event(
     )
     if row is None:
         return None
+    occurred_at = await session.scalar(
+        text(
+            "SELECT creditshield.get_claimed_outbox_event_created_at("
+            ":event_id, :worker_id, :fencing_token)"
+        ),
+        {
+            "event_id": row["event_id"],
+            "worker_id": worker_id,
+            "fencing_token": row["fencing_token"],
+        },
+    )
+    if not isinstance(occurred_at, datetime) or occurred_at.tzinfo is None:
+        raise RuntimeError("database returned an invalid outbox event timestamp")
     return ClaimedOutboxEvent(
         event_type=row["event_type"],
         event_id=row["event_id"],
@@ -71,6 +86,7 @@ async def claim_next_outbox_event(
         event_version=row["event_version"],
         outcome=row["outcome"],
         fencing_token=row["fencing_token"],
+        occurred_at=occurred_at.astimezone(UTC),
     )
 
 

@@ -171,6 +171,7 @@ def test_dispatch_sends_only_allowlisted_ids_and_deduplicates_event_id(
             "review_id",
             "event_version",
             "outcome",
+            "occurred_at",
         }
         serialized = repr(sent).lower()
         for forbidden in ("feature", "chat", "message", "token", "payload", "projection"):

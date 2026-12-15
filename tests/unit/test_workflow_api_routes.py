@@ -8,12 +8,19 @@ import httpx
 from fastapi import FastAPI
 
 from creditshield.api.delivery import router as delivery_router
+from creditshield.api.dialogs import router as dialogs_router
 from creditshield.api.errors import register_exception_handlers
 from creditshield.api.questions import router as questions_router
 from creditshield.api.reviews import router as reviews_router
 from creditshield.application.delivery import DeliveryReceiptResult
-from creditshield.application.questions import QuestionResult
+from creditshield.application.questions import (
+    QuestionDialogExpired,
+    QuestionQuotaExceeded,
+    QuestionResult,
+    QuestionRevisionSuperseded,
+)
 from creditshield.application.resource_ports import ReviewCreated, ReviewRecord
+from creditshield.application.resources import DialogExpired
 from creditshield.application.reviews import ReviewAuthorityUnavailable
 
 
@@ -26,6 +33,8 @@ class WorkflowGateway:
         self.review_id = uuid4()
         self.decision_id = uuid4()
         self.revision_id = uuid4()
+        self.created_dialog = False
+        self.question_error: Exception | None = None
         self.now = now
         self.review = ReviewRecord(
             self.review_id,
@@ -44,7 +53,12 @@ class WorkflowGateway:
             self.receipt_id, "delivery-1", self.now, True, "DISABLED", None
         )
 
+    async def get_dialog(self, **_kwargs):
+        raise DialogExpired("dialog expired")
+
     async def ask_question(self, **kwargs):
+        if self.question_error is not None:
+            raise self.question_error
         assert kwargs["payload"]["message"] == "Поясните показатель"
         return QuestionResult(
             self.dialog_id,
@@ -53,6 +67,9 @@ class WorkflowGateway:
             self.decision_id,
             self.revision_id,
             self.now,
+            answer_status="TOPICS_SUGGESTED" if self.created_dialog else "UNAVAILABLE",
+            available_topics=("REASON", "CALCULATION") if self.created_dialog else (),
+            created_dialog=self.created_dialog,
         )
 
     async def create_review(self, **_kwargs):
@@ -73,11 +90,13 @@ class WorkflowGateway:
 
 def _app(gateway: WorkflowGateway) -> FastAPI:
     app = FastAPI()
+    app.include_router(dialogs_router)
     app.include_router(delivery_router)
     app.include_router(questions_router)
     app.include_router(reviews_router)
     register_exception_handlers(app)
     app.state.delivery_workflow_gateway = gateway
+    app.state.resource_gateway = gateway
     app.state.question_workflow_gateway = gateway
     app.state.review_workflow_gateway = gateway
     return app
@@ -148,6 +167,88 @@ def test_question_route_records_request_without_fabricating_answer() -> None:
         "answer": None,
         "available_topics": [],
     }
+
+
+def test_first_question_creates_dialog_and_returns_created_status() -> None:
+    gateway = WorkflowGateway()
+    gateway.created_dialog = True
+    app = _app(gateway)
+    response = _request(
+        app,
+        "POST",
+        f"/v1/explanations/{uuid4()}/questions",
+        headers={"Authorization": "Bearer token", "Idempotency-Key": "question-first"},
+        json={"message": "Поясните показатель"},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["dialog_id"] == str(gateway.dialog_id)
+    assert response.json()["answer_status"] == "TOPICS_SUGGESTED"
+    assert response.json()["available_topics"] == ["REASON", "CALCULATION"]
+
+
+def test_expired_dialog_read_returns_explicit_gone_status() -> None:
+    app = _app(WorkflowGateway())
+    response = _request(
+        app,
+        "GET",
+        f"/v1/dialogs/{uuid4()}",
+        headers={"Authorization": "Bearer token"},
+    )
+    assert response.status_code == 410, response.text
+    assert response.json()["code"] == "DIALOG_EXPIRED"
+
+
+def test_expired_dialog_question_returns_explicit_gone_status() -> None:
+    gateway = WorkflowGateway()
+    gateway.question_error = QuestionDialogExpired("dialog expired")
+    app = _app(gateway)
+    response = _request(
+        app,
+        "POST",
+        f"/v1/explanations/{uuid4()}/questions",
+        headers={"Authorization": "Bearer token", "Idempotency-Key": "question-expired"},
+        json={
+            "message": "Поясните показатель",
+            "dialog_id": str(gateway.dialog_id),
+            "expected_dialog_version": 1,
+        },
+    )
+    assert response.status_code == 410, response.text
+    assert response.json()["code"] == "DIALOG_EXPIRED"
+
+
+def test_dialog_message_limit_returns_stable_conflict_code() -> None:
+    gateway = WorkflowGateway()
+    gateway.question_error = QuestionQuotaExceeded("dialog is at message limit")
+    app = _app(gateway)
+    response = _request(
+        app,
+        "POST",
+        f"/v1/explanations/{uuid4()}/questions",
+        headers={"Authorization": "Bearer token", "Idempotency-Key": "question-quota"},
+        json={
+            "message": "Поясните показатель",
+            "dialog_id": str(gateway.dialog_id),
+            "expected_dialog_version": 1,
+        },
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "DIALOG_QUOTA_EXCEEDED"
+
+
+def test_new_question_on_superseded_revision_returns_revision_superseded() -> None:
+    gateway = WorkflowGateway()
+    gateway.question_error = QuestionRevisionSuperseded("revision superseded")
+    app = _app(gateway)
+    response = _request(
+        app,
+        "POST",
+        f"/v1/explanations/{uuid4()}/questions",
+        headers={"Authorization": "Bearer token", "Idempotency-Key": "question-new-on-old"},
+        json={"message": "Поясните показатель"},
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "REVISION_SUPERSEDED"
 
 
 def test_review_create_and_read_routes_keep_created_state_authoritative() -> None:

@@ -39,7 +39,9 @@ curl --fail http://127.0.0.1:8000/metrics
 
 ## Worker state
 
-The executable worker polls explanation jobs and uses the deterministic Core executor. It can produce VERIFIED/FACTS_ONLY from complete bank-attested evidence or neutral LIMITED when evidence is insufficient; Qwen/GGUF is not required for this base path. The outbox dispatcher implementation is not wired into the worker loop and no real bank/platform sink is configured, so no external delivery is claimed. Questions can be stored without an answer; scenarios are not supported; review callback ingestion is unavailable pending bank authority.
+The executable worker polls explanation jobs and uses the deterministic Core executor. It can produce VERIFIED/FACTS_ONLY from complete bank-attested evidence or neutral LIMITED when evidence is insufficient; Qwen/GGUF is not required for this base path. The worker also runs the bounded outbox dispatcher with the same stop signal and restore-quarantine gate. With `CREDITSHIELD_OUTBOX_RECEIVER_URL` unset, the dispatcher remains in standby and claims no events. The optional HTTP receiver is restricted to loopback and local/test environments; it is not a bank or platform delivery integration. Questions create a dialog and ordered user/assistant messages on the first request; history reads re-render assistant answers under the current disclosure policy. Expired dialogs return 410. Qwen supervisor/tokenizer/worker-executor components are tested but are not connected to the question HTTP workflow or main worker process. Scenarios are not supported; review callback ingestion is unavailable pending bank authority.
+
+Dialog limits are configured with `CREDITSHIELD_DIALOG_TTL_SECONDS` (default 3600, allowed 60–604800) and `CREDITSHIELD_DIALOG_MAX_MESSAGES` (default 20, allowed 1–100). Both values must be explicitly supplied in staging and production. They are operational limits only; any externally agreed retention/legal schedule remains a separate owner decision.
 
 ## Quarantine and restore
 

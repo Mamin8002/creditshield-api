@@ -121,6 +121,8 @@ def create_app(
             SQLAlchemyQuestionWorkflowGateway(
                 active_database,
                 idempotency_pepper=configured.idempotency_key_pepper.get_secret_value(),
+                dialog_ttl_seconds=configured.dialog_ttl_seconds,
+                dialog_max_messages=configured.dialog_max_messages,
             )
             if active_database is not None
             else None

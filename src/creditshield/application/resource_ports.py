@@ -9,7 +9,7 @@ from uuid import UUID
 @dataclass(frozen=True, slots=True)
 class DialogMessageRecord:
     id: UUID
-    role: Literal["USER"]
+    role: Literal["USER", "ASSISTANT"]
     content: str
     created_at: datetime
 

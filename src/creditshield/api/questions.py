@@ -9,9 +9,17 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from creditshield.api.errors import ApiProblem
-from creditshield.api.schemas import FreeQuestionRequest, QuestionResponse, TypedQuestionRequest
+from creditshield.api.schemas import (
+    ApiErrorResponse,
+    FreeQuestionRequest,
+    QuestionResponse,
+    TypedQuestionRequest,
+)
 from creditshield.application.decisions import AuthenticationFailure, IdempotencyMismatch
 from creditshield.application.questions import (
+    QuestionDialogExpired,
+    QuestionQuotaExceeded,
+    QuestionRevisionSuperseded,
     QuestionSessionUnavailable,
     QuestionVersionConflict,
     ask_question,
@@ -49,6 +57,11 @@ def _gateway(request: Request) -> Any:
     response_model=QuestionResponse,
     status_code=200,
     operation_id="askExplanationQuestion",
+    responses={
+        201: {"model": QuestionResponse, "description": "The first question creates a dialog."},
+        409: {"model": ApiErrorResponse, "description": "Dialog state or message quota conflict."},
+        410: {"model": ApiErrorResponse, "description": "The dialog has expired."},
+    },
     openapi_extra={
         "x-required-permission": "dialogs:write",
         "x-creditshield-idempotency-target": "explanation_id",
@@ -87,6 +100,12 @@ async def ask_explanation_question(
             code="PERMISSION_DENIED",
             detail="The requested operation is not permitted.",
         ) from exc
+    except QuestionRevisionSuperseded as exc:
+        raise ApiProblem(
+            status_code=409,
+            code="REVISION_SUPERSEDED",
+            detail="The explanation belongs to a superseded decision revision.",
+        ) from exc
     except (IdempotencyMismatch, QuestionVersionConflict) as exc:
         raise ApiProblem(
             status_code=409,
@@ -97,12 +116,23 @@ async def ask_explanation_question(
             ),
             detail="The question conflicts with the active dialog version.",
         ) from exc
+    except QuestionDialogExpired as exc:
+        raise ApiProblem(
+            status_code=410,
+            code="DIALOG_EXPIRED",
+            detail="The dialog has expired and cannot accept further messages.",
+        ) from exc
     except QuestionSessionUnavailable as exc:
         raise ApiProblem(
-            status_code=503,
-            code="DEPENDENCY_UNAVAILABLE",
-            detail="An approved active dialog is unavailable.",
-            retry_after=5,
+            status_code=409,
+            code="DIALOG_UNAVAILABLE",
+            detail="The requested dialog is no longer active for this explanation.",
+        ) from exc
+    except QuestionQuotaExceeded as exc:
+        raise ApiProblem(
+            status_code=409,
+            code="DIALOG_QUOTA_EXCEEDED",
+            detail="The dialog has reached its configured message limit; start a new dialog.",
         ) from exc
     except ValueError as exc:
         raise ApiProblem(
@@ -118,14 +148,15 @@ async def ask_explanation_question(
             retry_after=5,
         ) from exc
     response.headers["API-Version"] = "1"
+    response.status_code = 201 if result.created_dialog else 200
     return QuestionResponse(
         dialog_id=str(result.dialog_id),
         message_id=str(result.message_id),
         dialog_version=result.dialog_version,
         decision_id=str(result.decision_id),
         revision_id=str(result.revision_id),
-        answer_status="UNAVAILABLE",
-        intent_source="template",
-        answer=None,
-        available_topics=[],
+        answer_status=result.answer_status,
+        intent_source=result.intent_source,
+        answer=result.answer,
+        available_topics=list(result.available_topics),
     )

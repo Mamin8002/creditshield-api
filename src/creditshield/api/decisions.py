@@ -21,7 +21,6 @@ from creditshield.api.schemas import (
     DecisionFeatures,
     DecisionRevisionRequest,
     DecisionRevisionResponse,
-    DeliveryEnvelope,
     ExplanationAcceptedResponse,
     ExplanationCompletedResponse,
     ExplanationFailedResponse,
@@ -49,9 +48,6 @@ from creditshield.application.decisions import (
 )
 from creditshield.application.decisions import register_decision as register_decision_usecase
 from creditshield.application.decisions import revise_decision as revise_decision_usecase
-from creditshield.application.delivery import (
-    issue_delivery_envelope as issue_delivery_envelope_usecase,
-)
 from creditshield.application.explanations import create_unsupported_scenario
 from creditshield.application.explanations import enqueue_explanation as enqueue_explanation_usecase
 from creditshield.application.explanations import read_explanation as read_explanation_usecase
@@ -521,35 +517,6 @@ async def get_explanation(
         safe_projection = _map_client_projection(
             explanation.projection, projection_id=explanation.projection_id
         )
-        delivery = None
-        if safe_projection.mode is not None and (
-            safe_projection.facts
-            or safe_projection.official_reasons
-            or safe_projection.risk_factors
-        ):
-            delivery_gateway = getattr(request.app.state, "delivery_workflow_gateway", None)
-            if delivery_gateway is not None:
-                issued = await issue_delivery_envelope_usecase(
-                    delivery_gateway,
-                    service_token=service_token,
-                    explanation_id=explanation.explanation_id,
-                    decision_id=explanation.decision_id,
-                    revision_id=explanation.revision_id,
-                    revision_version=explanation.revision_version,
-                    result_version=explanation.result_version,
-                    projection_id=explanation.projection_id,
-                )
-                if issued is not None:
-                    delivery = DeliveryEnvelope(
-                        delivery_id=issued.delivery_id,
-                        delivery_token=issued.delivery_token,
-                        revision_id=issued.revision_id,
-                        result_version=issued.result_version,
-                        projection_id=issued.projection_id,
-                        rule_version=issued.rule_version,
-                        issued_at=issued.issued_at,
-                        expires_at=issued.expires_at,
-                    )
         common: dict[str, Any] = {
             "id": common_id,
             "decision_id": common_decision_id,
@@ -560,16 +527,14 @@ async def get_explanation(
             "projection": safe_projection,
         }
         if safe_projection.status == "COMPLETED":
-            return ExplanationCompletedResponse.model_validate(
-                {**common, "status": "COMPLETED", "delivery": delivery}
-            )
+            return ExplanationCompletedResponse.model_validate({**common, "status": "COMPLETED"})
         if safe_projection.status == "LIMITED":
             if safe_projection.mode is None:
                 return ExplanationLimitedWithoutModeResponse.model_validate(
                     {**common, "status": "LIMITED"}
                 )
             return ExplanationLimitedWithModeResponse.model_validate(
-                {**common, "status": "LIMITED", "delivery": delivery}
+                {**common, "status": "LIMITED"}
             )
         raise RuntimeError("current Core projection status is inconsistent")
     except AuthenticationFailure as exc:

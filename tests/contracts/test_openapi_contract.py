@@ -518,7 +518,11 @@ def test_error_contract_has_machine_codes_and_field_error_allowlist(
 
 
 def test_event_schemas_are_standalone_json_schema_2020_12() -> None:
-    for filename in ("explanation-ready.v1.schema.json", "usage-recorded.v1.schema.json"):
+    for filename in (
+        "explanation-ready.v1.schema.json",
+        "review-created.v1.schema.json",
+        "usage-recorded.v1.schema.json",
+    ):
         schema = json.loads((ROOT / "contracts" / "events" / filename).read_text(encoding="utf-8"))
         assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
         Draft202012Validator.check_schema(schema)

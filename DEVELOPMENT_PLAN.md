@@ -155,7 +155,7 @@ Runtime/storage evidence (2026-12-15): migrations through `a2c7e9f1b640` add the
 
 Зависимость: P1/P2/P5 и для реальной банковской выдачи — внешние решения BLK-007–010.
 
-Статус на 2026-12-15: typed Core projection теперь сохраняется worker-ом и при каждом GET заново фильтруется по текущей disclosure policy. VERIFIED официальная причина и FACTS_ONLY факты выдаются только из проверенной revision-bound bank provenance; иначе нейтральный LIMITED. Scenario path остаётся UNSUPPORTED; question capture хранит вопрос, но `answer_status=UNAVAILABLE`; первый dialog API не создаёт; receipt route требует заранее выданный token, issuer отсутствует; review callback 503 до bank authority/state matrix. `explanation.ready` producer проверяет текущую typed projection, но outbox dispatcher не подключён к worker main и sink отсутствует. Metering/settlement отключены.
+Статус на 2026-12-15 19:45: typed Core projection сохраняется worker-ом и при каждом GET заново фильтруется по текущей disclosure policy. VERIFIED официальная причина и FACTS_ONLY факты выдаются только из проверенной revision-bound bank provenance; иначе нейтральный LIMITED. Первый question атомарно создаёт dialog и user/assistant messages; deterministic template answers строятся только из текущей разрешённой typed projection, а история повторно рендерится после каждого permission check. TTL и message quota конфигурируются; local defaults 3600s/20, staging/production требуют явных значений. Review creation и `review.created` outbox event атомарны; worker main запускает bounded dispatcher и optional loopback-only test sink. Внутренний delivery issuer/receipt persistence реализованы, но public issuance отложен: GET остаётся read-only (D-064), отдельный POST contract требует решения BLK-009. Scenario path пока только UNSUPPORTED; authoritative bank review callback остаётся закрыт до bank authority/state matrix; commercial metering/settlement выключены.
 
 Малые задачи:
 
@@ -168,7 +168,7 @@ Runtime/storage evidence (2026-12-15): migrations through `a2c7e9f1b640` add the
 - P6.7 — appeal/review lifecycle, event identity, sequence reconciliation и R12/V5-07.
 - P6.8 — отзыв permissions/artifact и безопасная повторная проекция.
 
-Критерии: GET — read-only; учёт только после разрешённой квитанции/локальной политики; повтор не создаёт вторую единицу; пустая projection не имеет delivery; конфликт статусов обращений приостанавливает переходы до сверки.
+Критерии: GET — read-only; учёт только после разрешённой квитанции/локальной политики; повтор не создаёт вторую единицу; пустая projection не имеет delivery; конфликт статусов обращений приостанавливает переходы до сверки. Локальная delivery persistence покрыта PostgreSQL tests, но V5-02 остаётся частичным до утверждения публичной issuance operation; scenarios и authoritative review callback остаются внешне ограниченными.
 
 ### P7 — Qwen3 диалоговый адаптер
 

@@ -169,7 +169,7 @@ def test_application_issues_envelope_with_the_expected_current_projection_bindin
     assert "t" * 43 not in repr(result)
 
 
-def test_get_explanation_includes_envelope_only_for_visible_typed_assertions(monkeypatch) -> None:
+def test_get_explanation_does_not_issue_envelope_on_read(monkeypatch) -> None:
     explanation_id, decision_id, revision_id, projection_id = (uuid4(), uuid4(), uuid4(), uuid4())
     record = ExplanationRecord(
         explanation_id,
@@ -182,29 +182,11 @@ def test_get_explanation_includes_envelope_only_for_visible_typed_assertions(mon
         datetime.now(UTC),
         _client_projection(),
     )
-    issued_at = datetime.now(UTC)
-    issued = IssuedDeliveryEnvelope(
-        delivery_id="dl_0123456789abcdef0123456789abcdef",
-        delivery_token="opaque-token-value-that-is-not-stored",
-        revision_id=str(revision_id),
-        result_version=3,
-        projection_id=str(projection_id),
-        rule_version="rule-v1",
-        issued_at=issued_at,
-        expires_at=issued_at + DELIVERY_TOKEN_TTL,
-    )
-    calls: list[dict[str, object]] = []
 
     async def read(_gateway, **_kwargs):
         return record
 
-    async def issue(gateway, **kwargs):
-        assert gateway is app.state.delivery_workflow_gateway
-        calls.append(kwargs)
-        return issued
-
     monkeypatch.setattr("creditshield.api.decisions.read_explanation_usecase", read)
-    monkeypatch.setattr("creditshield.api.decisions.issue_delivery_envelope_usecase", issue)
 
     app = FastAPI()
     app.include_router(decisions_router)
@@ -222,27 +204,7 @@ def test_get_explanation_includes_envelope_only_for_visible_typed_assertions(mon
 
     response = asyncio.run(scenario())
     assert response.status_code == 200, response.text
-    assert response.json()["delivery"] == {
-        "delivery_id": issued.delivery_id,
-        "delivery_token": issued.delivery_token,
-        "revision_id": str(revision_id),
-        "result_version": 3,
-        "projection_id": str(projection_id),
-        "rule_version": "rule-v1",
-        "issued_at": issued_at.isoformat().replace("+00:00", "Z"),
-        "expires_at": (issued_at + DELIVERY_TOKEN_TTL).isoformat().replace("+00:00", "Z"),
-    }
-    assert calls == [
-        {
-            "service_token": "service-token",
-            "explanation_id": explanation_id,
-            "decision_id": decision_id,
-            "revision_id": revision_id,
-            "revision_version": 2,
-            "result_version": 3,
-            "projection_id": projection_id,
-        }
-    ]
+    assert response.json()["delivery"] is None
 
     record = ExplanationRecord(
         explanation_id,
@@ -258,4 +220,3 @@ def test_get_explanation_includes_envelope_only_for_visible_typed_assertions(mon
     second_response = asyncio.run(scenario())
     assert second_response.status_code == 200, second_response.text
     assert "delivery" not in second_response.json()
-    assert len(calls) == 1

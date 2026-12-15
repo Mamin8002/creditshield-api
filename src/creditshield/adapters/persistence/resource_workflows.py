@@ -30,6 +30,10 @@ from creditshield.adapters.persistence.models import (
     ReviewEvent,
     disclosure_policy_from_json,
 )
+from creditshield.adapters.persistence.questions_workflows import (
+    _current_client_projection,
+    _stored_question_intent,
+)
 from creditshield.adapters.persistence.scope import ServiceIdentity
 from creditshield.application.decisions import AuthenticationFailure, RevisionConflictError
 from creditshield.application.resource_ports import (
@@ -39,7 +43,8 @@ from creditshield.application.resource_ports import (
     ReviewCreated,
     ReviewRecord,
 )
-from creditshield.application.resources import ResourceConflict
+from creditshield.application.resources import DialogExpired, ResourceConflict
+from creditshield.core.questions import render_question
 from creditshield.domain.canonical_json import canonical_sha256
 
 
@@ -69,18 +74,22 @@ class SQLAlchemyClientResourceGateway:
                 resource_id=dialog_id,
                 permission="dialogs:read",
             )
-            await _current_policy(session)
+            current_policy = await _current_policy(session)
             dialog = await session.scalar(select(Conversation).where(Conversation.id == dialog_id))
-            if (
-                dialog is None
-                or dialog.status != "ACTIVE"
-                or dialog.expires_at <= datetime.now(UTC)
-            ):
+            if dialog is None:
                 raise PermissionError("dialog is unavailable")
+            now = cast(datetime, await session.scalar(text("SELECT clock_timestamp()")))
+            if dialog.expires_at <= now:
+                raise DialogExpired("dialog expired")
+            if dialog.status != "ACTIVE":
+                raise ResourceConflict("dialog is not active")
             revision = await session.scalar(
                 select(DecisionRevision).where(DecisionRevision.id == dialog.revision_id)
             )
-            if revision is None:
+            explanation = await session.scalar(
+                select(Explanation).where(Explanation.id == dialog.explanation_id)
+            )
+            if revision is None or explanation is None:
                 raise PermissionError("dialog revision is unavailable")
             current_revision = await session.scalar(
                 select(DecisionRevision)
@@ -97,9 +106,13 @@ class SQLAlchemyClientResourceGateway:
                     .order_by(ConversationMessage.sequence)
                 )
             ).all()
-            # Stored assistant prose cannot be revalidated against current typed evidence.
-            # Return only user-authored messages; old assistant output is never replayed.
-            messages = _project_user_messages(rows)
+            current_projection = await _current_client_projection(
+                session,
+                explanation=explanation,
+                revision=revision,
+                policy=current_policy,
+            )
+            messages = _project_dialog_messages(rows, current_projection)
             return DialogRecord(
                 id=dialog.id,
                 explanation_id=dialog.explanation_id,
@@ -130,10 +143,26 @@ class SQLAlchemyClientResourceGateway:
                 permission="reviews:create",
             )
             await _current_policy(session)
-            explanation = await session.scalar(
+            explanation_hint = await session.scalar(
                 select(Explanation).where(Explanation.id == explanation_id)
             )
-            if explanation is None:
+            if explanation_hint is None:
+                raise PermissionError("explanation is unavailable")
+            # Match revision writers' lock order (Decision before Explanation). The
+            # revision check and review creation must remain in this transaction so a
+            # concurrent revision cannot supersede the explanation between the check
+            # and the review/outbox writes.
+            decision = await session.scalar(
+                select(Decision)
+                .where(Decision.id == explanation_hint.decision_id)
+                .with_for_update()
+            )
+            if decision is None:
+                raise PermissionError("review decision is unavailable")
+            explanation = await session.scalar(
+                select(Explanation).where(Explanation.id == explanation_id).with_for_update()
+            )
+            if explanation is None or explanation.decision_id != decision.id:
                 raise PermissionError("explanation is unavailable")
             revision = await session.scalar(
                 select(DecisionRevision).where(DecisionRevision.id == explanation.revision_id)
@@ -151,12 +180,8 @@ class SQLAlchemyClientResourceGateway:
                 .order_by(DecisionRevision.revision_version.desc())
                 .limit(1)
             )
-            decision = await session.scalar(
-                select(Decision).where(Decision.id == explanation.decision_id)
-            )
             if (
                 not explanation.current
-                or decision is None
                 or decision.current_revision_id != revision.id
                 or decision.current_version != revision.revision_version
                 or current_revision is None
@@ -399,20 +424,109 @@ def _review_outbox_payload(
     }
 
 
-def _project_user_messages(rows: Any) -> tuple[DialogMessageRecord, ...]:
-    return tuple(
-        DialogMessageRecord(row.id, "USER", row.content, row.created_at)
-        for row in rows
-        if row.role == "USER"
-    )
+def _project_dialog_messages(rows: Any, projection: Any) -> tuple[DialogMessageRecord, ...]:
+    """Return user messages and re-rendered assistant answers under current permissions."""
+
+    messages: list[DialogMessageRecord] = []
+    previous_user: ConversationMessage | None = None
+    for row in rows:
+        if row.role == "USER":
+            messages.append(
+                DialogMessageRecord(row.id, "USER", _history_question_text(row), row.created_at)
+            )
+            previous_user = row
+        elif (
+            row.role == "ASSISTANT"
+            and row.intent == "TEMPLATE_RESPONSE"
+            and previous_user is not None
+        ):
+            content = _current_assistant_text(row.content, previous_user, projection)
+            if content is not None:
+                messages.append(DialogMessageRecord(row.id, "ASSISTANT", content, row.created_at))
+            previous_user = None
+    return tuple(messages)
 
 
-async def _current_policy(session: Any) -> None:
+def _history_question_text(message: ConversationMessage) -> str:
+    intent, parameters = _stored_question_intent(message)
+    if intent == "FREE_TEXT":
+        return message.content
+    if intent == "REASON":
+        return "Почему банк принял такое решение?"
+    if intent == "CALCULATION":
+        return f"Объясните расчёт показателя {parameters.get('calculation_code')}."
+    if intent == "ACTIONS":
+        return "Какие действия доступны?"
+    if intent == "DISPUTED_DATA":
+        return f"Проверьте данные: {parameters.get('field')}."
+    return "Вопрос по объяснению."
+
+
+def _current_assistant_text(
+    stored_content: str, user_message: ConversationMessage, projection: Any
+) -> str | None:
+    """Validate the immutable issued-answer record, then render with current evidence."""
+
+    try:
+        stored = json.loads(stored_content)
+    except (TypeError, ValueError):
+        return None
+    expected_keys = {
+        "schema",
+        "template_version",
+        "policy_version",
+        "intent",
+        "parameters",
+        "answer_status",
+        "answer",
+        "available_topics",
+    }
+    if (
+        not isinstance(stored, dict)
+        or set(stored) != expected_keys
+        or stored.get("schema") != "creditshield.dialog-answer.v1"
+        or stored.get("template_version") != "creditshield.question-templates.v1"
+        or not isinstance(stored.get("policy_version"), str)
+        or stored.get("answer_status") not in {"ANSWERED", "TOPICS_SUGGESTED", "UNAVAILABLE"}
+        or not isinstance(stored.get("available_topics"), list)
+        or not all(isinstance(item, str) for item in stored["available_topics"])
+        or stored.get("answer") is not None
+        and not isinstance(stored.get("answer"), str)
+        or stored.get("answer_status") == "ANSWERED"
+        and (not stored.get("answer") or stored.get("available_topics"))
+        or stored.get("answer_status") == "TOPICS_SUGGESTED"
+        and (stored.get("answer") is not None or not stored.get("available_topics"))
+        or stored.get("answer_status") == "UNAVAILABLE"
+        and (stored.get("answer") is not None or stored.get("available_topics"))
+    ):
+        return None
+    try:
+        intent, parameters = _stored_question_intent(user_message)
+    except RuntimeError:
+        return None
+    if stored.get("intent") != intent or stored.get("parameters") != parameters:
+        return None
+    answer = render_question(intent, parameters, projection)
+    if answer.status == "ANSWERED":
+        return answer.answer
+    if answer.status == "TOPICS_SUGGESTED":
+        labels = {
+            "REASON": "причине отказа",
+            "CALCULATION": "расчёту показателей",
+            "ACTIONS": "доступным действиям",
+            "DISPUTED_DATA": "данным анкеты",
+        }
+        topics = [labels[item] for item in answer.available_topics if item in labels]
+        return "Могу помочь с вопросами о: " + ", ".join(topics) + "."
+    return "Объяснение сейчас недоступно."
+
+
+async def _current_policy(session: Any) -> Any:
     row = await current_disclosure_policy(session)
     if row is None:
         raise RuntimeError("no active disclosure policy is available")
     try:
-        disclosure_policy_from_json(dict(row["policy_json"]))
+        return disclosure_policy_from_json(dict(row["policy_json"]))
     except (KeyError, TypeError, ValueError) as exc:
         raise RuntimeError("the active disclosure policy is invalid") from exc
 

@@ -401,6 +401,9 @@ def test_completed_explanation_returns_core_projection_and_numeric_decimal(monke
     app = build_app(DatabaseStub())
     explanation_id, decision_id, revision_id, projection_id = (uuid4(), uuid4(), uuid4(), uuid4())
 
+    async def reject_delivery_issue(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("GET must not issue or persist a delivery token")
+
     async def read(_gateway, **_kwargs):
         return ExplanationRecord(
             explanation_id,
@@ -415,6 +418,10 @@ def test_completed_explanation_returns_core_projection_and_numeric_decimal(monke
         )
 
     monkeypatch.setattr("creditshield.api.decisions.read_explanation_usecase", read)
+    monkeypatch.setattr(
+        "creditshield.adapters.persistence.delivery_workflows.SQLAlchemyDeliveryWorkflowGateway.issue_delivery_envelope",
+        reject_delivery_issue,
+    )
     response = _get_explanation(app, explanation_id)
     assert response.status_code == 200
     body = response.json()
@@ -426,6 +433,7 @@ def test_completed_explanation_returns_core_projection_and_numeric_decimal(monke
     ]
     assert body["projection"]["summary"] == "Показан разрешённый подтверждённый факт."
     assert "evidence" not in body["projection"]
+    assert body["delivery"] is None
 
 
 def test_get_explanation_maps_limited_with_mode_and_without_mode(monkeypatch) -> None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -9,14 +10,16 @@ from uuid import uuid4
 import pytest
 
 from creditshield.adapters.persistence.credentials import InvalidServiceCredential
+from creditshield.adapters.persistence.questions_workflows import _assistant_answer_content
 from creditshield.adapters.persistence.resource_workflows import (
     SQLAlchemyClientResourceGateway,
     _current_policy,
-    _project_user_messages,
+    _project_dialog_messages,
     _require_current_explanation,
     _review_outbox_payload,
 )
 from creditshield.application.decisions import AuthenticationFailure, RevisionConflictError
+from creditshield.core.questions import render_question
 
 
 class ScalarSession:
@@ -81,17 +84,62 @@ def test_expired_or_invalid_credential_maps_to_application_authentication_failur
         asyncio.run(scenario())
 
 
-def test_dialog_projection_never_replays_stored_assistant_prose() -> None:
+def test_dialog_projection_rerenders_stored_assistant_answer_after_policy_changes() -> None:
     now = datetime.now(UTC)
+    user = SimpleNamespace(
+        id=uuid4(),
+        role="USER",
+        intent="DISPUTED_DATA",
+        content=json.dumps(
+            {"intent": "DISPUTED_DATA", "parameters": {"field": "DebtRatio"}},
+            sort_keys=True,
+        ),
+        created_at=now,
+    )
+    parameters = {"field": "DebtRatio"}
+    projection = SimpleNamespace(
+        facts=(
+            SimpleNamespace(
+                field="DebtRatio",
+                value="0.3",
+                unit="ratio",
+                title="Debt ratio",
+                explanation="Synthetic permitted fact",
+            ),
+        ),
+        official_reasons=(),
+        risk_factors=(),
+        recommendations=(),
+    )
+    answer = render_question("DISPUTED_DATA", parameters, projection)
+    assistant = SimpleNamespace(
+        id=uuid4(),
+        role="ASSISTANT",
+        intent="TEMPLATE_RESPONSE",
+        content=_assistant_answer_content(
+            intent="DISPUTED_DATA",
+            parameters=parameters,
+            answer=answer,
+            policy_version="policy-before-revocation",
+        ),
+        created_at=now,
+    )
     rows = [
-        SimpleNamespace(id=uuid4(), role="USER", content="My question", created_at=now),
-        SimpleNamespace(id=uuid4(), role="ASSISTANT", content="old answer", created_at=now),
+        user,
+        assistant,
         SimpleNamespace(id=uuid4(), role="SYSTEM", content="internal", created_at=now),
     ]
-    result = _project_user_messages(rows)
-    assert len(result) == 1
+    result = _project_dialog_messages(rows, projection)
+    assert len(result) == 2
     assert result[0].role == "USER"
-    assert result[0].content == "My question"
+    assert result[0].content == "Проверьте данные: DebtRatio."
+    assert result[1].role == "ASSISTANT"
+    assert result[1].content.startswith("Debt ratio: 0.3.")
+
+    revoked = _project_dialog_messages(rows, None)
+    assert revoked[1].role == "ASSISTANT"
+    assert revoked[1].content == "Объяснение сейчас недоступно."
+    assert "Debt ratio: 0.3" not in revoked[1].content
 
 
 def test_review_outbox_payload_contains_only_stable_resource_metadata() -> None:

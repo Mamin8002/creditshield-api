@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-EXPECTED_SCHEMA_REVISION = "a2c7e9f1b640"
+EXPECTED_SCHEMA_REVISION = "9b7d4e2a6f31"
 REQUIRED_TABLES = (
     "audit_events",
     "conversation_messages",
@@ -44,6 +44,7 @@ REQUIRED_FUNCTIONS = (
     "clear_tenant_scope",
     "complete_explanation_job",
     "complete_outbox_event",
+    "get_claimed_outbox_event_created_at",
     "current_disclosure_policy",
     "key_admin_issue",
     "key_admin_credential_environment",

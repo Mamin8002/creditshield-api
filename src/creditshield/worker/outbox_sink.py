@@ -8,6 +8,7 @@ redirects, so metadata cannot be forwarded to an unintended endpoint.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import ssl
 from contextlib import suppress
@@ -70,21 +71,51 @@ def _notification_payload(event: OutboxNotification) -> dict[str, object]:
         raise TypeError("outbox notification type is invalid")
     if event.event_type not in {"explanation.ready", "review.created"}:
         raise ValueError("outbox notification type is unsupported")
-    if event.outcome not in {"READY", "CREATED"}:
-        raise ValueError("outbox notification outcome is unsupported")
     if not isinstance(event.event_id, UUID):
         raise ValueError("outbox event ID is invalid")
+    if event.occurred_at.tzinfo is None:
+        raise ValueError("outbox event timestamp must include a timezone")
+    organization_ref = hashlib.sha256(
+        b"creditshield.organization-ref.v1\x00" + event.organization_id.bytes
+    ).hexdigest()
+    if event.event_type == "explanation.ready":
+        if (
+            event.schema_version != "creditshield.explanation-ready.v1"
+            or event.outcome != "READY"
+            or event.result_version is None
+            or type(event.result_version) is not int
+            or event.result_version < 1
+            or event.review_id is not None
+        ):
+            raise ValueError("explanation-ready notification is inconsistent")
+        return {
+            "schema_version": event.schema_version,
+            "event_id": str(event.event_id),
+            "event_type": event.event_type,
+            "organization_ref": organization_ref,
+            "decision_id": str(event.decision_id),
+            "revision_id": str(event.revision_id),
+            "result_version": event.result_version,
+            "occurred_at": event.occurred_at.isoformat(),
+        }
+    if (
+        event.schema_version != "creditshield.review-created.v1"
+        or event.outcome != "CREATED"
+        or event.review_id is None
+        or event.event_version != 1
+        or event.result_version is not None
+    ):
+        raise ValueError("review-created notification is inconsistent")
     return {
-        "event_type": event.event_type,
-        "event_id": str(event.event_id),
         "schema_version": event.schema_version,
-        "organization_id": str(event.organization_id),
+        "event_id": str(event.event_id),
+        "event_type": event.event_type,
+        "organization_ref": organization_ref,
         "decision_id": str(event.decision_id),
         "revision_id": str(event.revision_id),
-        "result_version": event.result_version,
-        "review_id": str(event.review_id) if event.review_id is not None else None,
-        "event_version": event.event_version,
-        "outcome": event.outcome,
+        "review_id": str(event.review_id),
+        "state": "CREATED",
+        "occurred_at": event.occurred_at.isoformat(),
     }
 
 

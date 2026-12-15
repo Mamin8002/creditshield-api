@@ -250,8 +250,12 @@ class SQLAlchemyDeliveryWorkflowGateway:
             )
             # Resolve the original revision context for the request fingerprint, but
             # defer current-result preconditions until after transport-key handling.
+            # This is only an idempotency-context hint. Do not lock Explanation here:
+            # revision writers lock Decision first and then update Explanation. New
+            # receipts acquire the same Decision -> Explanation order below, while
+            # exact replays can return without taking either revision lock.
             explanation_hint = await session.scalar(
-                select(Explanation).where(Explanation.id == explanation_id).with_for_update()
+                select(Explanation).where(Explanation.id == explanation_id)
             )
             if explanation_hint is None:
                 raise PermissionError("explanation is unavailable")
@@ -479,14 +483,27 @@ async def _current_policy(session: Any) -> DisclosurePolicy:
 async def _load_current_projection(
     session: Any, explanation_id: UUID, projection_id: UUID
 ) -> tuple[Explanation, Decision, DecisionRevision, Projection]:
+    # Read the relationship without a lock, then take row locks in the same order as
+    # append_decision_revision: Decision before Explanation. Locking Explanation first
+    # here can deadlock with a revision transaction that holds Decision while updating
+    # the current Explanation row.
+    explanation_hint = await session.scalar(
+        select(Explanation).where(Explanation.id == explanation_id)
+    )
+    if explanation_hint is None:
+        raise PermissionError("explanation is unavailable")
+    decision = await session.scalar(
+        select(Decision).where(Decision.id == explanation_hint.decision_id).with_for_update()
+    )
+    if decision is None:
+        raise DeliveryConflict("the explanation's decision is unavailable")
     explanation = await session.scalar(
         select(Explanation).where(Explanation.id == explanation_id).with_for_update()
     )
     if explanation is None:
         raise PermissionError("explanation is unavailable")
-    decision = await session.scalar(
-        select(Decision).where(Decision.id == explanation.decision_id).with_for_update()
-    )
+    if explanation.decision_id != decision.id:
+        raise DeliveryConflict("the explanation changed while its revision was being locked")
     revision = await session.scalar(
         select(DecisionRevision).where(DecisionRevision.id == explanation.revision_id)
     )

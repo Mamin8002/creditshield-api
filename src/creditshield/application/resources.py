@@ -15,6 +15,10 @@ class ResourceConflict(ValueError):
     """The requested resource workflow conflicts with its current version."""
 
 
+class DialogExpired(RuntimeError):
+    """The dialog reached its configured lifetime and can no longer be read or extended."""
+
+
 async def read_dialog(
     gateway: ClientResourceGatewayPort, *, service_token: str, dialog_id: UUID
 ) -> DialogRecord:

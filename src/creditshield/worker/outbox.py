@@ -6,7 +6,8 @@ import asyncio
 import inspect
 import logging
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -37,6 +38,7 @@ class OutboxNotification:
     review_id: UUID | None
     event_version: int
     outcome: Literal["READY", "CREATED"]
+    occurred_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class OutboxSink(Protocol):
@@ -84,6 +86,7 @@ def _notification(event: ClaimedOutboxEvent) -> OutboxNotification:
         review_id=event.review_id,
         event_version=event.event_version,
         outcome=event.outcome,
+        occurred_at=event.occurred_at,
     )
 
 

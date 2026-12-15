@@ -145,6 +145,7 @@ def _scanner_command(
     *,
     mount_artifacts: bool = False,
     temporary_dir: Path | None = None,
+    cache_dir: Path | None = None,
 ) -> tuple[list[str] | None, str | None]:
     """Use an exactly versioned local scanner or a digest-pinned official image."""
     if shutil.which(executable) is not None:
@@ -169,12 +170,10 @@ def _scanner_command(
     if executable == "trivy":
         # A top-level bind mount is writable by the non-root scanner UID; /root
         # is intentionally inaccessible in this container profile.
-        cache_dir = ARTIFACTS / "trivy-cache"
-        if cache_dir.is_symlink() or (cache_dir.exists() and not cache_dir.is_dir()):
+        if cache_dir is None or cache_dir.is_symlink() or not cache_dir.is_dir():
             return None, None
         if temporary_dir is None or temporary_dir.is_symlink() or not temporary_dir.is_dir():
             return None, None
-        cache_dir.mkdir(parents=True, exist_ok=True)
         command.extend(
             [
                 "--env",
@@ -398,7 +397,17 @@ def main() -> int:
     try:
         # The vulnerability DB archive is much larger than the 32 MiB /tmp
         # tmpfs below. Keep transient downloads on an ephemeral disk-backed mount.
-        with tempfile.TemporaryDirectory(prefix="trivy-tmp-", dir=ARTIFACTS) as temporary:
+        # Never reuse artifacts/trivy-cache: it may contain root-owned files from
+        # an earlier container run. A private per-run cache is owned by this UID
+        # and remains disk-backed, as does TMPDIR for the large DB archive.
+        with (
+            tempfile.TemporaryDirectory(prefix="trivy-tmp-", dir=ARTIFACTS) as temporary,
+            tempfile.TemporaryDirectory(prefix="trivy-cache-", dir=ARTIFACTS) as cache,
+        ):
+            temporary_path = Path(temporary)
+            cache_path = Path(cache)
+            temporary_path.chmod(0o700)
+            cache_path.chmod(0o700)
             trivy_command, trivy_version = _scanner_command(
                 "trivy",
                 TRIVY_IMAGE,
@@ -407,7 +416,8 @@ def main() -> int:
                 trivy_local_args,
                 trivy_container_args,
                 mount_artifacts=True,
-                temporary_dir=Path(temporary),
+                temporary_dir=temporary_path,
+                cache_dir=cache_path,
             )
             if trivy_command is None:
                 failures.append("Trivy unavailable: install the pinned binary or Docker")

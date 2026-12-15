@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from jsonschema import Draft202012Validator, FormatChecker
 
 from creditshield.worker.outbox import OutboxNotification, TransientOutboxFailure
 from creditshield.worker.outbox_sink import HttpOutboxSink
@@ -94,17 +96,20 @@ def test_http_receiver_contract_is_allowlisted_and_idempotent() -> None:
         server, url = await _start_receiver(handle)
         event = _notification()
         expected_fields = {
-            "event_type",
-            "event_id",
             "schema_version",
-            "organization_id",
+            "event_id",
+            "event_type",
+            "organization_ref",
             "decision_id",
             "revision_id",
             "result_version",
-            "review_id",
-            "event_version",
-            "outcome",
+            "occurred_at",
         }
+        schema = json.loads(
+            (
+                Path(__file__).parents[2] / "contracts/events/explanation-ready.v1.schema.json"
+            ).read_text(encoding="utf-8")
+        )
         try:
             async with server:
                 sink = HttpOutboxSink(url)
@@ -118,12 +123,45 @@ def test_http_receiver_contract_is_allowlisted_and_idempotent() -> None:
         assert len(accepted) == 1
         assert [item[0] for item in received] == [str(event.event_id)] * 2
         assert all(set(payload) == expected_fields for _, payload in received)
+        Draft202012Validator(schema, format_checker=FormatChecker()).validate(received[0][1])
+        assert received[0][1]["organization_ref"] != str(event.organization_id)
+        assert received[0][1]["occurred_at"] == event.occurred_at.isoformat()
         assert received[0][1] == received[1][1]
         serialized = json.dumps(received[0][1]).lower()
         for forbidden in ("feature", "chat", "message", "token", "payload", "projection"):
             assert forbidden not in serialized
 
     asyncio.run(scenario())
+
+
+def test_review_created_notification_matches_its_separate_schema() -> None:
+    from pathlib import Path
+
+    from creditshield.worker.outbox import OutboxNotification
+    from creditshield.worker.outbox_sink import _notification_payload
+
+    event = OutboxNotification(
+        event_type="review.created",
+        event_id=uuid4(),
+        schema_version="creditshield.review-created.v1",
+        organization_id=uuid4(),
+        decision_id=uuid4(),
+        revision_id=uuid4(),
+        result_version=None,
+        review_id=uuid4(),
+        event_version=1,
+        outcome="CREATED",
+    )
+    root = Path(__file__).parents[2]
+    schema = json.loads(
+        (root / "contracts/events/review-created.v1.schema.json").read_text(encoding="utf-8")
+    )
+    payload = _notification_payload(event)
+    Draft202012Validator(schema, format_checker=FormatChecker()).validate(payload)
+    assert set(payload) == set(schema["required"])
+    assert payload["organization_ref"] != str(event.organization_id)
+    assert "result_version" not in payload
+    assert "outcome" not in payload
 
 
 def test_http_receiver_temporary_error_is_not_acknowledged_as_delivery() -> None:

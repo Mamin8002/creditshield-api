@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 MONTHLY_VOLUMES = {100_000, 500_000, 1_000_000, 5_000_000}
 CLASSIFICATIONS = {"accepted", "completed", "rejected", "expired", "queued"}
@@ -31,8 +31,11 @@ PRIVATE_TEST_NETWORKS = tuple(
     for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
 )
 PROFILE_SCHEMA = "creditshield-load-profile-v2"
-REPORT_SCHEMA = "creditshield-load-report-v2"
+REPORT_SCHEMA = "creditshield-load-report-v3"
 MAX_RESPONSE_BYTES = 1_048_576
+MAX_REQUEST_BODY_BYTES = 65_536
+MAX_HEADER_VALUE_BYTES = 8_192
+MAX_REQUEST_HEADER_BYTES = 16_384
 MAX_HTTP_REQUESTS = 2_000_000
 PLACEHOLDER = re.compile(r"\{(request_id|correlation_id|resource_id)\}")
 PROFILE_FIELDS = {
@@ -72,6 +75,7 @@ REPORT_FIELDS = {
     "profile",
     "target",
     "scheduled_attempt_slots",
+    "unsent_attempt_slots",
     "logical_requests",
     "attempted_http_requests",
     "actual_elapsed_seconds",
@@ -202,14 +206,26 @@ def _contains_resource_id_placeholder(value: object) -> bool:
 
 
 def _is_local_request_path(value: object) -> bool:
-    return (
-        isinstance(value, str)
-        and value.startswith("/")
-        and not value.startswith("//")
-        and "\\" not in value
-        and "#" not in value
-        and not any(ord(character) <= 32 or ord(character) == 127 for character in value)
-    )
+    if (
+        not isinstance(value, str)
+        or not value.startswith("/")
+        or value.startswith("//")
+        or "?" in value
+        or "#" in value
+        or "\\" in value
+        or "://" in value
+        or any(ord(character) <= 32 or ord(character) == 127 for character in value)
+    ):
+        return False
+    if re.search(r"%(?![0-9A-Fa-f]{2})", value):
+        return False
+    if re.search(
+        r"%(?:2f|5c|2e|0[0-9a-f]|1[0-9a-f]|7f|8[0-9a-f]|9[0-9a-f]|25|3f|23)",
+        value,
+        re.IGNORECASE,
+    ):
+        return False
+    return all(segment not in {".", ".."} for segment in value.split("/"))
 
 
 def _validate_headers(headers: object) -> None:
@@ -524,18 +540,23 @@ def validate_target(
     approved_private_test_target: bool = False,
     approval_reference: str | None = None,
 ) -> str:
-    if (
+    if not isinstance(base_url, str) or (
         any(ord(character) <= 32 or ord(character) == 127 for character in base_url)
         or "\\" in base_url
+        or "%" in base_url
+        or "?" in base_url
+        or "#" in base_url
     ):
         raise LoadProfileError("target URL must not contain whitespace, controls or backslashes")
     try:
         parsed = urlsplit(base_url)
+        hostname = parsed.hostname
     except ValueError as exc:
         raise LoadProfileError("target URL is malformed") from exc
     if (
         parsed.scheme not in {"http", "https"}
-        or not parsed.hostname
+        or not isinstance(hostname, str)
+        or not hostname
         or parsed.username is not None
         or parsed.password is not None
         or parsed.path not in {"", "/"}
@@ -551,18 +572,15 @@ def validate_target(
         raise LoadProfileError("base URL contains an invalid port") from exc
     if _port == 0:
         raise LoadProfileError("target port must be between 1 and 65535")
-    host = parsed.hostname.lower()
-    if host == "localhost":
-        if approved_private_test_target or approval_reference is not None:
-            raise LoadProfileError("localhost targets must use LOOPBACK_SYNTHETIC approval")
-        return f"{parsed.scheme}://{parsed.netloc}"
+    host = hostname.lower()
     if "%" in host:
         raise LoadProfileError("scoped IP addresses are not approved load-test targets")
     try:
         address = ipaddress.ip_address(host)
     except ValueError as exc:
         raise LoadProfileError(
-            "target hostname must be localhost or an explicit loopback/private IP address"
+            "target must use an explicit loopback or approved private IP literal; "
+            "DNS names are forbidden"
         ) from exc
     if address.is_loopback:
         if approved_private_test_target or approval_reference is not None:
@@ -629,11 +647,24 @@ def _header_value(value: object) -> str:
         value = os.environ[env_name]
     if not isinstance(value, str):
         raise LoadProfileError('header values must be strings or {"env": "NAME"} references')
-    if any(
-        ord(character) < 32 and character != "\t" or ord(character) == 127 for character in value
-    ):
+    if "\r" in value or "\n" in value:
+        raise LoadProfileError("header values must not contain CR or LF line breaks")
+    if any(ord(character) < 32 or ord(character) == 127 for character in value):
         raise LoadProfileError("header values must not contain control characters")
+    if len(value.encode("utf-8")) > MAX_HEADER_VALUE_BYTES:
+        raise LoadProfileError("header value exceeds the configured byte limit")
     return value
+
+
+def _validate_request_bounds(headers: dict[str, str], body: bytes | None) -> None:
+    header_bytes = sum(
+        len(str(name).encode("ascii")) + len(value.encode("utf-8")) + 4
+        for name, value in headers.items()
+    )
+    if header_bytes > MAX_REQUEST_HEADER_BYTES:
+        raise LoadProfileError("request headers exceed the configured byte limit")
+    if body is not None and len(body) > MAX_REQUEST_BODY_BYTES:
+        raise LoadProfileError("request body exceeds the configured byte limit")
 
 
 def _validate_header_environment(profile: dict[str, Any]) -> None:
@@ -681,6 +712,7 @@ def run_profile(
     transport: Transport,
     allow_private_test_target: bool = False,
     git_worktree_clean: bool = True,
+    load_tool_sha256: str | None = None,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, object]:
@@ -690,6 +722,9 @@ def run_profile(
         raise LoadProfileError("tested Git SHA must be a full hexadecimal commit SHA")
     if not re.fullmatch(r"[0-9a-f]{64}", profile_sha256):
         raise LoadProfileError("profile SHA-256 must contain 64 lowercase hexadecimal characters")
+    source_sha256 = load_tool_sha256 or hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    if not re.fullmatch(r"[0-9a-f]{64}", source_sha256):
+        raise LoadProfileError("load tool SHA-256 must contain 64 lowercase hexadecimal characters")
     if not git_worktree_clean:
         raise LoadProfileError("load evidence requires a clean Git worktree")
     target_config = cast(dict[str, Any], cfg["target"])
@@ -746,6 +781,7 @@ def run_profile(
     mix_counts: Counter[str] = Counter()
     mix_attempt_counts: Counter[str] = Counter()
     retry_count = 0
+    unsent_attempt_slots = 0
     attempt_results: list[AttemptResult] = []
     next_attempt_index: Counter[str] = Counter()
     status_map = {
@@ -771,6 +807,7 @@ def run_profile(
         body = (
             None if body_value is None else json.dumps(body_value, separators=(",", ":")).encode()
         )
+        _validate_request_bounds(headers, body)
         issued_at = clock()
         schedule_lag_ms = max(0.0, (issued_at - scheduled_at) * 1000)
         path = _expand(request["path"], request_id)
@@ -823,8 +860,10 @@ def run_profile(
             except (UnicodeDecodeError, json.JSONDecodeError):
                 payload = {}
             category = status_map.get(response.status, "error")
+            if 300 <= response.status < 400:
+                return "error"
             response_status = _pointer(payload, cfg["status_json_pointer"])
-            if response_status is not None and 200 <= response.status < 400:
+            if response_status is not None and 200 <= response.status < 300:
                 category = (
                     response_value_map.get(response_status, "error")
                     if isinstance(response_status, str)
@@ -832,6 +871,8 @@ def run_profile(
                 )
             queue = _pointer(payload, cfg["queue_delay_json_pointer"])
             fallback = _pointer(payload, cfg["fallback_template_json_pointer"])
+            if fallback is not None and not isinstance(fallback, bool):
+                return "error"
             parsed_queue = (
                 float(queue) * (1000 if cfg["queue_delay_unit"] == "seconds" else 1)
                 if isinstance(queue, (int, float))
@@ -860,8 +901,15 @@ def run_profile(
             except (UnicodeDecodeError, json.JSONDecodeError):
                 initial_payload = {}
             resource_id = _pointer(initial_payload, poll_config["resource_id_json_pointer"])
-            if not isinstance(resource_id, str) or not re.fullmatch(
-                r"[A-Za-z0-9._~-]{1,128}", resource_id
+            decoded_resource_id = resource_id if isinstance(resource_id, str) else ""
+            for _ in range(3):
+                decoded_resource_id = unquote(decoded_resource_id)
+            if (
+                not isinstance(resource_id, str)
+                or decoded_resource_id in {".", ".."}
+                or "/" in decoded_resource_id
+                or "\\" in decoded_resource_id
+                or not re.fullmatch(r"[A-Za-z0-9._~-]{1,128}", resource_id)
             ):
                 category = "error"
                 error_count += 1
@@ -871,6 +919,7 @@ def run_profile(
                     str(key): _header_value(value) for key, value in poll_config["headers"].items()
                 }
                 poll_headers["X-Correlation-ID"] = request_id
+                _validate_request_bounds(poll_headers, None)
                 poll_path = cast(str, _expand(poll_config["path"], request_id, resource_id))
                 poll_url = target + poll_path
                 while category in {"accepted", "queued"} and clock() < poll_deadline:
@@ -920,6 +969,18 @@ def run_profile(
         pending: set[concurrent.futures.Future[AttemptResult]] = set()
         last_logical_request: tuple[str, dict[str, Any]] | None = None
         for index in range(total_attempt_slots):
+            due = start + index / float(cfg["peak_rps"])
+            delay = due - clock()
+            if delay > 0:
+                sleep(delay)
+            done, pending = concurrent.futures.wait(
+                pending, timeout=0, return_when=concurrent.futures.FIRST_COMPLETED
+            )
+            for future in done:
+                collect(future)
+            if len(pending) >= int(cfg["concurrency"]):
+                unsent_attempt_slots += 1
+                continue
             if last_logical_request is not None and rng.random() < float(cfg["retry_rate"]):
                 request_id, item = last_logical_request
                 next_attempt_index[request_id] += 1
@@ -935,17 +996,7 @@ def run_profile(
                 next_attempt_index[request_id] = 0
                 mix_counts[item["name"]] += 1
             mix_attempt_counts[item["name"]] += 1
-            due = start + index / float(cfg["peak_rps"])
-            delay = due - clock()
-            if delay > 0:
-                sleep(delay)
             pending.add(pool.submit(issue, item, due, request_id, attempt_index))
-            if len(pending) >= int(cfg["concurrency"]):
-                done, pending = concurrent.futures.wait(
-                    pending, return_when=concurrent.futures.FIRST_COMPLETED
-                )
-                for future in done:
-                    collect(future)
         for future in concurrent.futures.as_completed(pending):
             collect(future)
 
@@ -1017,7 +1068,8 @@ def run_profile(
     elapsed_seconds = max(clock() - start, 0.001)
     error_gate = error_fraction <= float(cfg["allowed_error_fraction"])
     completion_gate = completed >= int(cfg["minimum_completed_requests"])
-    passed = error_gate and completion_gate
+    scheduler_gate = unsent_attempt_slots == 0
+    passed = error_gate and completion_gate and scheduler_gate
     canonical_profile = json.dumps(
         cfg, sort_keys=True, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
@@ -1029,7 +1081,7 @@ def run_profile(
         "profile_sha256": profile_sha256,
         "profile_config_sha256": hashlib.sha256(canonical_profile).hexdigest(),
         "profile_frozen": True,
-        "load_tool_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "load_tool_sha256": source_sha256,
         "profile": {
             "profile_id": cfg["profile_id"],
             "monthly_volume": cfg["monthly_volume"],
@@ -1087,6 +1139,7 @@ def run_profile(
             "approval_reference": target_config["approval_reference"],
         },
         "scheduled_attempt_slots": total_attempt_slots,
+        "unsent_attempt_slots": unsent_attempt_slots,
         "logical_requests": logical_requests,
         "attempted_http_requests": attempted_http_requests,
         "actual_elapsed_seconds": round(elapsed_seconds, 3),
@@ -1101,7 +1154,9 @@ def run_profile(
         "retry_count": retry_count,
         "poll_request_count": poll_request_count,
         "result_poll_timeout_count": result_poll_timeout_count,
-        "observed_retry_rate": round(retry_count / total_attempt_slots, 8),
+        "observed_retry_rate": round(retry_count / (total_attempt_slots - unsent_attempt_slots), 8)
+        if total_attempt_slots > unsent_attempt_slots
+        else 0.0,
         "fallback_template_count": fallback_templates,
         "fallback_template_fraction": round(fallback_templates / logical_requests, 8)
         if logical_requests
@@ -1132,6 +1187,11 @@ def run_profile(
                 "observed": completed,
                 "minimum": int(cfg["minimum_completed_requests"]),
             },
+            "scheduler_capacity": {
+                "status": "PASS" if scheduler_gate else "FAIL",
+                "unsent_attempt_slots": unsent_attempt_slots,
+                "scheduled_attempt_slots": total_attempt_slots,
+            },
         },
         "result": "PASS" if passed else "FAIL",
         "capacity_evidence": False,
@@ -1145,7 +1205,7 @@ def run_profile(
 
 def validate_report(report: object) -> dict[str, object]:
     if not isinstance(report, dict) or set(report) != REPORT_FIELDS:
-        raise LoadProfileError("load report fields do not match the v2 report schema")
+        raise LoadProfileError("load report fields do not match the v3 report schema")
     if report.get("schema") != REPORT_SCHEMA:
         raise LoadProfileError(f"report schema must be {REPORT_SCHEMA}")
     if report.get("profile_frozen") is not True or report.get("capacity_evidence") is not False:
@@ -1188,7 +1248,7 @@ def validate_report(report: object) -> dict[str, object]:
         "request_mix",
     }
     if not isinstance(profile_summary, dict) or set(profile_summary) != profile_summary_fields:
-        raise LoadProfileError("profile summary does not match the v2 report schema")
+        raise LoadProfileError("profile summary does not match the v3 report schema")
     if not isinstance(target_summary, dict) or set(target_summary) != {
         "scheme",
         "host",
@@ -1196,7 +1256,7 @@ def validate_report(report: object) -> dict[str, object]:
         "environment",
         "approval_reference",
     }:
-        raise LoadProfileError("target summary does not match the v2 report schema")
+        raise LoadProfileError("target summary does not match the v3 report schema")
     target_scheme = target_summary["scheme"]
     target_host = target_summary["host"]
     target_port = target_summary["port"]
@@ -1279,7 +1339,7 @@ def validate_report(report: object) -> dict[str, object]:
         mix_scheduled_count += mix_item["scheduled_primary_attempts"]
         request_summary = mix_item["request"]
         if not isinstance(request_summary, dict) or set(request_summary) != request_fields:
-            raise LoadProfileError("request summary does not match the v2 report schema")
+            raise LoadProfileError("request summary does not match the v3 report schema")
         if (
             not isinstance(request_summary["method"], str)
             or request_summary["method"] not in {"GET", "POST", "PUT", "PATCH", "DELETE"}
@@ -1296,7 +1356,7 @@ def validate_report(report: object) -> dict[str, object]:
         poll_summary = mix_item["result_poll"]
         if poll_summary is not None:
             if not isinstance(poll_summary, dict) or set(poll_summary) != poll_fields:
-                raise LoadProfileError("result poll summary does not match the v2 report schema")
+                raise LoadProfileError("result poll summary does not match the v3 report schema")
             if (
                 poll_summary["method"] != "GET"
                 or not _is_local_request_path(poll_summary["path_template"])
@@ -1321,8 +1381,8 @@ def validate_report(report: object) -> dict[str, object]:
                 or poll_timeout > 3600
             ):
                 raise LoadProfileError("result poll summary contains invalid timing values")
-    if mix_logical_count != report.get("logical_requests") or mix_scheduled_count != report.get(
-        "scheduled_attempt_slots"
+    if mix_logical_count != report.get("logical_requests") or mix_scheduled_count != (
+        report.get("scheduled_attempt_slots", 0) - report.get("unsent_attempt_slots", 0)
     ):
         raise LoadProfileError("request mix totals must agree with the report request counters")
     if (
@@ -1383,6 +1443,7 @@ def validate_report(report: object) -> dict[str, object]:
             raise LoadProfileError(f"{key} values must be non-negative integers")
     integer_fields = (
         "scheduled_attempt_slots",
+        "unsent_attempt_slots",
         "logical_requests",
         "attempted_http_requests",
         "ingress_error_count",
@@ -1398,19 +1459,25 @@ def validate_report(report: object) -> dict[str, object]:
         if type(report.get(key)) is not int or cast(int, report[key]) < 0:
             raise LoadProfileError(f"{key} must be a non-negative integer")
     scheduled_slots = cast(int, report["scheduled_attempt_slots"])
+    unsent_slots = cast(int, report["unsent_attempt_slots"])
     logical_requests = cast(int, report["logical_requests"])
     attempted_http_requests = cast(int, report["attempted_http_requests"])
     retry_count = cast(int, report["retry_count"])
     poll_request_count = cast(int, report["poll_request_count"])
-    if scheduled_slots < 1 or logical_requests < 1 or logical_requests > scheduled_slots:
+    if (
+        scheduled_slots < 1
+        or unsent_slots > scheduled_slots
+        or logical_requests > scheduled_slots - unsent_slots
+    ):
         raise LoadProfileError("scheduled slots and logical request counts are inconsistent")
-    if retry_count != scheduled_slots - logical_requests:
+    dispatched_slots = scheduled_slots - unsent_slots
+    if retry_count != dispatched_slots - logical_requests:
         raise LoadProfileError(
-            "retry count must equal scheduled primary slots minus logical requests"
+            "retry count must equal dispatched primary slots minus logical requests"
         )
-    if attempted_http_requests != scheduled_slots + poll_request_count:
+    if attempted_http_requests != dispatched_slots + poll_request_count:
         raise LoadProfileError(
-            "HTTP attempt count must include every scheduled primary and poll request"
+            "HTTP attempt count must include every dispatched primary and poll request"
         )
     if (
         sum(cast(dict[str, int], report["status_counts"]).values())
@@ -1469,8 +1536,8 @@ def validate_report(report: object) -> dict[str, object]:
     completed = cast(dict[str, int], report["status_counts"])["completed"]
     if metrics["request_latency_ms"]["sample_count"] != attempted_http_requests:
         raise LoadProfileError("request latency sample count must equal actual HTTP attempts")
-    if metrics["generator_schedule_lag_ms"]["sample_count"] != scheduled_slots:
-        raise LoadProfileError("schedule lag sample count must equal scheduled attempt slots")
+    if metrics["generator_schedule_lag_ms"]["sample_count"] != dispatched_slots:
+        raise LoadProfileError("schedule lag sample count must equal dispatched attempt slots")
     if metrics["ingress_to_result_ms"]["sample_count"] != completed:
         raise LoadProfileError("ingress-to-result samples must cover every completed request")
     if cast(int, metrics["queue_delay_ms"]["sample_count"]) > logical_requests:
@@ -1501,23 +1568,31 @@ def validate_report(report: object) -> dict[str, object]:
         raise LoadProfileError("elapsed time and minimum completed requests must be positive")
     if not 0 <= report["allowed_error_fraction"] <= 1:
         raise LoadProfileError("allowed_error_fraction must be between zero and one")
-    if report["error_fraction"] != round(
-        cast(int, report["error_count"]) / attempted_http_requests, 8
-    ):
+    expected_error_fraction = (
+        round(cast(int, report["error_count"]) / attempted_http_requests, 8)
+        if attempted_http_requests
+        else 1.0
+    )
+    if report["error_fraction"] != expected_error_fraction:
         raise LoadProfileError("error_fraction must match error count divided by HTTP attempts")
-    if report["observed_retry_rate"] != round(retry_count / scheduled_slots, 8):
-        raise LoadProfileError("observed_retry_rate must use scheduled primary attempt slots")
-    if report["fallback_template_fraction"] != round(
-        cast(int, report["fallback_template_count"]) / logical_requests, 8
-    ):
+    expected_retry_rate = round(retry_count / dispatched_slots, 8) if dispatched_slots else 0.0
+    if report["observed_retry_rate"] != expected_retry_rate:
+        raise LoadProfileError("observed_retry_rate must use dispatched primary attempt slots")
+    expected_fallback_fraction = (
+        round(cast(int, report["fallback_template_count"]) / logical_requests, 8)
+        if logical_requests
+        else 0.0
+    )
+    if report["fallback_template_fraction"] != expected_fallback_fraction:
         raise LoadProfileError("fallback fraction must match logical request count")
 
     gates = report.get("gates")
-    expected_gates = {"error_budget", "minimum_completed_requests"}
+    expected_gates = {"error_budget", "minimum_completed_requests", "scheduler_capacity"}
     if not isinstance(gates, dict) or set(gates) != expected_gates:
         raise LoadProfileError("report must contain both mandatory status gates")
     error_gate = gates.get("error_budget")
     completion_gate = gates.get("minimum_completed_requests")
+    scheduler_gate = gates.get("scheduler_capacity")
     if not isinstance(error_gate, dict) or set(error_gate) != {
         "status",
         "observed_fraction",
@@ -1532,6 +1607,12 @@ def validate_report(report: object) -> dict[str, object]:
         "minimum",
     }:
         raise LoadProfileError("minimum completion gate has an invalid schema")
+    if not isinstance(scheduler_gate, dict) or set(scheduler_gate) != {
+        "status",
+        "unsent_attempt_slots",
+        "scheduled_attempt_slots",
+    }:
+        raise LoadProfileError("scheduler capacity gate has an invalid schema")
     if (
         error_gate["denominator_attempts"] != attempted_http_requests
         or error_gate["error_count"] != report["error_count"]
@@ -1539,15 +1620,20 @@ def validate_report(report: object) -> dict[str, object]:
         or error_gate["observed_fraction"] != report["error_fraction"]
         or completion_gate["observed"] != completed
         or completion_gate["minimum"] != report["completed_minimum"]
+        or scheduler_gate["unsent_attempt_slots"] != unsent_slots
+        or scheduler_gate["scheduled_attempt_slots"] != scheduled_slots
     ):
         raise LoadProfileError("status gate evidence must agree with the reported counters")
     error_passed = report["error_fraction"] <= report["allowed_error_fraction"]
     completion_passed = completed >= report["completed_minimum"]
+    scheduler_passed = unsent_slots == 0
     if error_gate["status"] != ("PASS" if error_passed else "FAIL") or completion_gate[
         "status"
     ] != ("PASS" if completion_passed else "FAIL"):
         raise LoadProfileError("status gate PASS/FAIL values must follow their declared thresholds")
-    expected_result = "PASS" if error_passed and completion_passed else "FAIL"
+    if scheduler_gate["status"] != ("PASS" if scheduler_passed else "FAIL"):
+        raise LoadProfileError("scheduler gate must fail when any scheduled slot is unsent")
+    expected_result = "PASS" if error_passed and completion_passed and scheduler_passed else "FAIL"
     if report.get("result") != expected_result:
         raise LoadProfileError("overall result must fail when either mandatory gate fails")
     return cast(dict[str, object], report)
@@ -1569,21 +1655,45 @@ def main(argv: list[str] | None = None) -> int:
             raise LoadProfileError("report output path must not overwrite the frozen input profile")
         raw = args.profile.read_bytes()
         profile = validate_profile(json.loads(raw))
+        source_path = Path(__file__).resolve()
+        source_bytes = source_path.read_bytes()
+        source_sha256 = hashlib.sha256(source_bytes).hexdigest()
+        initial_git_sha = _git_sha()
+        initial_worktree_clean = _git_worktree_clean()
+        profile_sha256 = hashlib.sha256(raw).hexdigest()
         report = cast(
             dict[str, Any],
             run_profile(
                 profile,
                 args.base_url,
-                profile_sha256=hashlib.sha256(raw).hexdigest(),
-                git_sha=_git_sha(),
+                profile_sha256=profile_sha256,
+                git_sha=initial_git_sha,
                 transport=UrllibTransport(),
                 allow_private_test_target=args.allow_private_test_target,
-                git_worktree_clean=_git_worktree_clean(),
+                git_worktree_clean=initial_worktree_clean,
+                load_tool_sha256=source_sha256,
             ),
         )
+        if (
+            report.get("tested_git_sha") != initial_git_sha
+            or report.get("profile_sha256") != profile_sha256
+            or report.get("load_tool_sha256") != source_sha256
+        ):
+            raise LoadProfileError("report SHA bindings do not match the frozen run inputs")
         if args.profile.read_bytes() != raw:
             raise LoadProfileError(
                 "profile file changed during the run; generated evidence is discarded"
+            )
+        current_source_bytes = source_path.read_bytes()
+        if (
+            current_source_bytes != source_bytes
+            or hashlib.sha256(current_source_bytes).hexdigest() != source_sha256
+            or _git_sha() != initial_git_sha
+            or not initial_worktree_clean
+            or not _git_worktree_clean()
+        ):
+            raise LoadProfileError(
+                "Git checkout or load tool changed during the run; generated evidence is discarded"
             )
         validate_report(report)
         args.output.parent.mkdir(parents=True, exist_ok=True)

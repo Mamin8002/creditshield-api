@@ -2,7 +2,7 @@
 
 ## Runtime shape
 
-The local stack contains a FastAPI process, a separate deterministic Core worker process and PostgreSQL 17.12. There is no mandatory external broker. The API mounts decision/context/revision/explanation, dialog, delivery, question and review routes. Explanation jobs are claimed with tenant-scoped leases and fencing; the worker validates persisted field/reason evidence, calls deterministic Core, and stores an immutable typed projection. GET rebuilds the client projection under the current disclosure policy on every read. Incomplete evidence returns neutral LIMITED. Other paths remain partial: no delivery-token issuer is active, questions are stored without answers, scenario recalculation is unsupported, and bank review callbacks fail closed pending the bank's authority and transition rules. The worker polls explanation jobs and handles SIGINT/SIGTERM. The outbox dispatcher has a stop-aware lifecycle implementation but is not wired into the worker executable and has no configured external sink.
+The local stack contains a FastAPI process, a separate deterministic Core worker process and PostgreSQL 17.12. There is no mandatory external broker. The API mounts decision/context/revision/explanation, dialog, delivery, question and review routes. Explanation jobs are claimed with tenant-scoped leases and fencing; the worker validates persisted field/reason evidence, calls deterministic Core, and stores an immutable typed projection. GET and question template rendering rebuild the client projection under the current disclosure policy. Incomplete evidence returns neutral LIMITED or UNAVAILABLE. A first question creates the dialog and initial message atomically; follow-ups are version-fenced. Qwen is not yet a source for the question HTTP workflow. Other paths remain partial: no delivery-token issuer is active, scenario recalculation is unsupported, and bank review callbacks fail closed pending the bank's authority and transition rules. The worker polls explanation jobs, runs the outbox dispatcher and handles SIGINT/SIGTERM. The optional HTTP receiver is loopback-only for local/test, and is disabled by default.
 
 ```text
 Bank integration
@@ -22,7 +22,7 @@ FastAPI transport ----> application use cases ----> CreditShield Core
                                |
                          private RLS scope
 
-Worker process (standby; job claim/lease and outbox dispatch components exist, executable wiring pending)
+Worker process (explanation job polling + stop-aware outbox dispatcher; optional loopback sink defaults to standby)
 ```
 
 ## Package responsibilities
@@ -70,11 +70,11 @@ See [`tenant-isolation.md`](tenant-isolation.md), [`threat-model.md`](threat-mod
 | 04. PostgreSQL, SQLAlchemy, migrations, roles, RLS, credentials, integrity, idempotency, audit and retention guard | Implemented; integration coverage is available, final acceptance remains per the registry |
 | 05. Dataset preparation | Preregistration and gated preparation tooling implemented; real GMSC access is paused pending source terms and physical isolation |
 | 06. Model training/selection | Reproducible preregistration, tooling and synthetic tests implemented; no GMSC fit, locked evaluation or model bundle exists |
-| 07. Explanation engine | Core explanation, disclosure re-filtering, verification and bounded simulation implemented; typed evidence persistence and HTTP projection remain incomplete |
-| 08. API use-case integration | Partial; context/decision/revision/job/status/dialog/receipt/question/review workflows are mounted, with documented fail-closed paths |
-| 09. Qwen integration | Local adapter and supervised executor components exist; no signed GGUF, real inference, or worker execution is available |
+| 07. Explanation engine | Deterministic Core, typed evidence persistence, current-policy client projection, verification and bounded simulation implemented; normative acceptance remains open |
+| 08. API use-case integration | Partial; context/decision/revision/job/status/dialog/question/outbox/review workflows are wired; delivery issuance and bank-authoritative review callbacks remain incomplete |
+| 09. Qwen integration | Signed-artifact verification contract, CPU supervisor, exact tokenizer and synthetic worker executor are implemented; no approved GGUF/trust roots, real inference, HTTP integration or full dialog evaluation |
 | 10–16. Dialog, security hardening, operations, optimization, docs/audit/acceptance | Partial components exist; end-to-end acceptance, target operations and external approvals remain open |
 
 Review creation writes a restricted `review.created` event into the tenant-scoped outbox in the same transaction as the review and initial review event. The API can insert only this event type and read back only the generated outbox row ID; the worker owns claiming and dispatch privileges.
 
-The database worker primitives and stop-aware outbox dispatcher component do not complete the worker application loop. The dispatcher is not called by `worker/main.py`, no external sink is configured, and no outbound delivery is claimed. Physical deletion/anonymization is disabled and retention requests are blocked.
+The worker application starts the stop-aware outbox dispatcher. Without `CREDITSHIELD_OUTBOX_RECEIVER_URL`, no events are claimed; with it, the configured receiver must remain a loopback HTTP(S) endpoint in a `local`/`test` environment and acknowledge the stable event ID. This is a local integration test facility, not external bank/platform delivery. Physical deletion/anonymization is disabled and retention requests are blocked.

@@ -13,11 +13,14 @@ import hmac
 import json
 import os
 import secrets
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from creditshield.adapters.config import Settings
@@ -46,15 +49,32 @@ from creditshield.adapters.persistence.models import (
     UsageOperation,
 )
 from creditshield.adapters.persistence.questions_workflows import (
+    QuestionDialogExpired,
+    QuestionQuotaExceeded,
+    QuestionRevisionSuperseded,
     QuestionVersionConflict,
     SQLAlchemyQuestionWorkflowGateway,
+)
+from creditshield.adapters.persistence.resource_workflows import (
+    DialogExpired,
+    SQLAlchemyClientResourceGateway,
 )
 from creditshield.adapters.persistence.review_workflows import (
     ReviewAuthorityUnavailable,
     SQLAlchemyReviewWorkflowGateway,
 )
+from creditshield.adapters.persistence.typed_projection_codec import serialize_typed_material
 from creditshield.application.decisions import IdempotencyMismatch
 from creditshield.domain.canonical_json import canonical_sha256
+from creditshield.domain.explanations import (
+    CatalogEntry,
+    DecisionSnapshot,
+    EvidenceRecord,
+    EvidenceStatus,
+    ExplanationCatalog,
+    ModelAvailability,
+    VerifiedFact,
+)
 
 
 def _url(name: str) -> str:
@@ -123,6 +143,7 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
         policy_version = "synthetic-workflow-policy-v1"
         permissions = [
             "dialogs:write",
+            "dialogs:read",
             "reviews:create",
             "reviews:read",
             "reviews:events:write",
@@ -236,22 +257,51 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
                     )
                 )
                 await session.flush()
-                projection = {
-                    "status": "COMPLETED",
-                    "mode": "FACTS_ONLY",
-                    "facts": [
-                        {
-                            "field": "DebtRatio",
-                            "value": "0.3",
-                            "title": "Debt ratio",
-                            "explanation": "Synthetic verified fact",
-                        }
-                    ],
-                    "official_reasons": [],
-                    "risk_factors": [],
-                    "recommendations": [],
-                    "summary": "Synthetic typed explanation",
-                }
+                observed_at = datetime.now(UTC) - timedelta(minutes=5)
+                fact_title = "Debt ratio"
+                fact_explanation = "Synthetic verified fact"
+                fact = VerifiedFact(
+                    assertion_id="synthetic-debt-ratio",
+                    field="DebtRatio",
+                    value=Decimal("0.3"),
+                    unit="ratio",
+                    title=fact_title,
+                    explanation=fact_explanation,
+                    evidence_refs=("synthetic-debt-ratio-evidence",),
+                )
+                typed_projection = serialize_typed_material(
+                    DecisionSnapshot(
+                        decision_id=str(decision_id),
+                        revision_id=str(revision_id),
+                        revision_version=1,
+                        decision_at=observed_at,
+                        snapshot_hash=hashlib.sha256(
+                            f"revision:{revision_id}".encode()
+                        ).hexdigest(),
+                        facts=(fact,),
+                        model_availability=ModelAvailability.NOT_EXPECTED,
+                        profile_version="synthetic-profile-v1",
+                        policy_version=policy_version,
+                        catalog_version="synthetic-catalog-v1",
+                    ),
+                    (
+                        EvidenceRecord(
+                            evidence_id="synthetic-debt-ratio-evidence",
+                            decision_id=str(decision_id),
+                            source_id="synthetic:test",
+                            field_refs=("DebtRatio",),
+                            observed_at=observed_at,
+                            rule_or_formula="BANK_FEATURE_FIELD",
+                            version="synthetic-source-v1",
+                            permission_id="explanation:read",
+                            status=EvidenceStatus.VERIFIED,
+                        ),
+                    ),
+                    ExplanationCatalog(
+                        version="synthetic-catalog-v1",
+                        entries=(CatalogEntry("fact:DebtRatio", fact_title, fact_explanation),),
+                    ),
+                )
                 session.add(
                     Projection(
                         id=projection_id,
@@ -261,8 +311,8 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
                         result_version=1,
                         rule_version="synthetic-rule-v1",
                         mode="FACTS_ONLY",
-                        projection=projection,
-                        projection_hash=canonical_sha256(projection),
+                        projection=typed_projection,
+                        projection_hash=canonical_sha256(typed_projection),
                     )
                 )
                 await session.flush()
@@ -345,27 +395,120 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
             question_gateway = SQLAlchemyQuestionWorkflowGateway(
                 database, idempotency_pepper=idempotency_pepper
             )
+            resource_gateway = SQLAlchemyClientResourceGateway(
+                database, idempotency_pepper=idempotency_pepper
+            )
             review_gateway = SQLAlchemyReviewWorkflowGateway(
                 database, idempotency_pepper=idempotency_pepper
             )
 
+            async def race_with_revision_lock(
+                operation: Callable[[], Awaitable[Any]],
+            ) -> Any:
+                """Hold Decision as a revision writer while a real workflow takes its locks."""
+
+                decision_lock_requested = asyncio.Event()
+                loop = asyncio.get_running_loop()
+                observed_statements: list[str] = []
+
+                def observe_decision_lock(
+                    _connection: Any,
+                    _cursor: Any,
+                    statement: str,
+                    _parameters: Any,
+                    _context: Any,
+                    _executemany: bool,
+                ) -> None:
+                    normalized = statement.casefold()
+                    if "decision" in normalized or "for update" in normalized:
+                        observed_statements.append(normalized)
+                    if "decisions" in normalized and "for update" in normalized:
+                        loop.call_soon_threadsafe(decision_lock_requested.set)
+
+                event.listen(api_engine.sync_engine, "before_cursor_execute", observe_decision_lock)
+                operation_task: asyncio.Task[Any] | None = None
+                try:
+                    async with migration_sessions() as session, session.begin():
+                        await session.execute(text("SET LOCAL ROLE creditshield_migrator"))
+                        await session.execute(text("SET LOCAL lock_timeout = '2s'"))
+                        await session.execute(
+                            text(
+                                "SELECT id FROM creditshield.decisions "
+                                "WHERE organization_id=:organization_id AND id=:decision_id "
+                                "FOR UPDATE"
+                            ),
+                            {"organization_id": organization_id, "decision_id": decision_id},
+                        )
+                        operation_task = asyncio.create_task(operation())
+                        try:
+                            await asyncio.wait_for(decision_lock_requested.wait(), timeout=10)
+                        except TimeoutError as exc:
+                            operation_state = (
+                                repr(operation_task.result())
+                                if operation_task.done() and not operation_task.cancelled()
+                                else "still running"
+                            )
+                            raise AssertionError(
+                                "workflow did not lock Decision before its revision-bound write; "
+                                f"operation={operation_state}; SQL={observed_statements!r}"
+                            ) from exc
+                        # The revision writer takes this row lock after Decision. Keep the
+                        # fixture current while forcing the same lock dependency edge.
+                        result = await session.execute(
+                            text(
+                                "UPDATE creditshield.explanations SET current=current "
+                                "WHERE organization_id=:organization_id AND id=:explanation_id"
+                            ),
+                            {
+                                "organization_id": organization_id,
+                                "explanation_id": explanation_id,
+                            },
+                        )
+                        assert result.rowcount == 1
+                    assert operation_task is not None
+                    return await operation_task
+                finally:
+                    event.remove(
+                        api_engine.sync_engine,
+                        "before_cursor_execute",
+                        observe_decision_lock,
+                    )
+                    if operation_task is not None and not operation_task.done():
+                        operation_task.cancel()
+                        await asyncio.gather(operation_task, return_exceptions=True)
+
+            issued_envelope = await race_with_revision_lock(
+                lambda: delivery_gateway.issue_delivery_envelope(
+                    service_token=service_token,
+                    explanation_id=explanation_id,
+                    decision_id=decision_id,
+                    revision_id=revision_id,
+                    revision_version=1,
+                    result_version=1,
+                    projection_id=projection_id,
+                )
+            )
+            assert issued_envelope is not None
+
             receipt_payload: dict[str, object] = {
-                "delivery_id": f"dl_{delivery_token_id.hex}",
-                "delivery_token": delivery_token_value,
-                "revision_id": str(revision_id),
-                "result_version": 1,
-                "projection_id": str(projection_id),
-                "rule_version": "synthetic-rule-v1",
-                "issued_at": issued_at.isoformat(),
-                "expires_at": expires_at.isoformat(),
+                "delivery_id": issued_envelope.delivery_id,
+                "delivery_token": issued_envelope.delivery_token,
+                "revision_id": issued_envelope.revision_id,
+                "result_version": issued_envelope.result_version,
+                "projection_id": issued_envelope.projection_id,
+                "rule_version": issued_envelope.rule_version,
+                "issued_at": issued_envelope.issued_at.isoformat(),
+                "expires_at": issued_envelope.expires_at.isoformat(),
                 "event": "CLIENT_DISPLAYED",
-                "displayed_at": displayed_at.isoformat(),
+                "displayed_at": datetime.now(UTC).isoformat(),
             }
-            accepted = await delivery_gateway.accept_delivery_receipt(
-                service_token=service_token,
-                explanation_id=explanation_id,
-                idempotency_key="receipt-first",
-                payload=receipt_payload,
+            accepted = await race_with_revision_lock(
+                lambda: delivery_gateway.accept_delivery_receipt(
+                    service_token=service_token,
+                    explanation_id=explanation_id,
+                    idempotency_key="receipt-first",
+                    payload=receipt_payload,
+                )
             )
             assert accepted.duplicate is False
             assert accepted.metering_status == "DISABLED"
@@ -410,7 +553,8 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
                 )
 
             question_payload: dict[str, object] = {
-                "message": "Synthetic question about DebtRatio",
+                "intent": "DISPUTED_DATA",
+                "parameters": {"field": "DebtRatio"},
                 "dialog_id": str(conversation_id),
                 "expected_dialog_version": 1,
             }
@@ -421,8 +565,8 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
                 payload=question_payload,
             )
             assert question.dialog_version == 2
-            assert question.answer_status == "UNAVAILABLE"
-            assert question.answer is None
+            assert question.answer_status == "ANSWERED"
+            assert "Debt ratio: 0.3" in (question.answer or "")
 
             question_retry = await question_gateway.ask_question(
                 service_token=service_token,
@@ -432,6 +576,80 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
             )
             assert question_retry.message_id == question.message_id
             assert question_retry.dialog_version == 2
+
+            first_question_payload: dict[str, object] = {
+                "message": "Synthetic free-text question for first-message creation"
+            }
+            first_question = await question_gateway.ask_question(
+                service_token=service_token,
+                explanation_id=explanation_id,
+                idempotency_key="question-create-dialog",
+                payload=first_question_payload,
+            )
+            assert first_question.created_dialog is True
+            assert first_question.dialog_version == 1
+            assert first_question.answer_status == "TOPICS_SUGGESTED"
+            assert first_question.available_topics == ("REASON", "DISPUTED_DATA")
+
+            first_question_retry = await question_gateway.ask_question(
+                service_token=service_token,
+                explanation_id=explanation_id,
+                idempotency_key="question-create-dialog",
+                payload=first_question_payload,
+            )
+            assert first_question_retry.dialog_id == first_question.dialog_id
+            assert first_question_retry.message_id == first_question.message_id
+            assert first_question_retry.created_dialog is True
+
+            history = await resource_gateway.get_dialog(
+                service_token=service_token,
+                dialog_id=first_question.dialog_id,
+            )
+            assert [item.role for item in history.messages] == ["USER", "ASSISTANT"]
+            assert history.messages[1].content.startswith("Могу помочь с вопросами о:")
+
+            limited_question_gateway = SQLAlchemyQuestionWorkflowGateway(
+                database,
+                idempotency_pepper=idempotency_pepper,
+                dialog_max_messages=1,
+            )
+            with pytest.raises(QuestionQuotaExceeded):
+                await limited_question_gateway.ask_question(
+                    service_token=service_token,
+                    explanation_id=explanation_id,
+                    idempotency_key="question-message-quota",
+                    payload={
+                        "message": "Synthetic question beyond the dialog quota",
+                        "dialog_id": str(first_question.dialog_id),
+                        "expected_dialog_version": 1,
+                    },
+                )
+
+            async with migration_sessions() as session, session.begin():
+                await session.execute(text("SET LOCAL ROLE creditshield_migrator"))
+                await session.execute(
+                    text(
+                        "UPDATE creditshield.conversations SET expires_at=clock_timestamp() "
+                        "- interval '1 second' WHERE id=:dialog_id"
+                    ),
+                    {"dialog_id": first_question.dialog_id},
+                )
+            with pytest.raises(QuestionDialogExpired):
+                await question_gateway.ask_question(
+                    service_token=service_token,
+                    explanation_id=explanation_id,
+                    idempotency_key="question-after-expiry",
+                    payload={
+                        "message": "Synthetic expired-dialog request",
+                        "dialog_id": str(first_question.dialog_id),
+                        "expected_dialog_version": 1,
+                    },
+                )
+            with pytest.raises(DialogExpired):
+                await resource_gateway.get_dialog(
+                    service_token=service_token,
+                    dialog_id=first_question.dialog_id,
+                )
 
             with pytest.raises(QuestionVersionConflict):
                 await question_gateway.ask_question(
@@ -447,11 +665,13 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
                 "disputed_fields": ["DebtRatio"],
                 "message": "Synthetic integration review",
             }
-            review = await review_gateway.create_review(
-                service_token=service_token,
-                explanation_id=explanation_id,
-                idempotency_key="review-first",
-                payload=review_payload,
+            review = await race_with_revision_lock(
+                lambda: review_gateway.create_review(
+                    service_token=service_token,
+                    explanation_id=explanation_id,
+                    idempotency_key="review-first",
+                    payload=review_payload,
+                )
             )
             async with migration_sessions() as session, session.begin():
                 await session.execute(text("SET LOCAL ROLE creditshield_migrator"))
@@ -500,6 +720,36 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
 
             async with migration_sessions() as session, session.begin():
                 await session.execute(text("SET LOCAL ROLE creditshield_migrator"))
+                await session.execute(
+                    text(
+                        "UPDATE creditshield.explanations "
+                        "SET status='SUPERSEDED', current=false WHERE id=:explanation_id"
+                    ),
+                    {"explanation_id": explanation_id},
+                )
+            superseded_retry = await question_gateway.ask_question(
+                service_token=service_token,
+                explanation_id=explanation_id,
+                idempotency_key="question-first",
+                payload=question_payload,
+            )
+            assert superseded_retry.message_id == question.message_id
+            assert superseded_retry.dialog_version == question.dialog_version
+            assert superseded_retry.answer_status == "ANSWERED"
+            assert "Debt ratio: 0.3" in (superseded_retry.answer or "")
+            with pytest.raises(QuestionRevisionSuperseded):
+                await question_gateway.ask_question(
+                    service_token=service_token,
+                    explanation_id=explanation_id,
+                    idempotency_key="question-new-key-after-supersede",
+                    payload={
+                        **question_payload,
+                        "expected_dialog_version": 2,
+                    },
+                )
+
+            async with migration_sessions() as session, session.begin():
+                await session.execute(text("SET LOCAL ROLE creditshield_migrator"))
                 receipt_count = await session.scalar(
                     select(func.count())
                     .select_from(DeliveryReceipt)
@@ -522,7 +772,8 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
                         ConversationMessage.conversation_id == conversation_id,
                     )
                 )
-                message_rows = messages.all()
+                message_rows = list(messages.all())
+                message_rows.sort(key=lambda item: item.sequence)
                 dialog_version = await session.scalar(
                     select(Conversation.version).where(Conversation.id == conversation_id)
                 )
@@ -545,9 +796,16 @@ def test_delivery_question_and_review_workflows_are_tenant_bound_and_fail_closed
                 ).one()
                 assert receipt_count == 1
                 assert operation_count == 0
-                assert len(message_rows) == 1
+                assert len(message_rows) == 2
                 assert message_rows[0].role == "USER"
-                assert message_rows[0].content == "Synthetic question about DebtRatio"
+                assert json.loads(message_rows[0].content) == {
+                    "intent": "DISPUTED_DATA",
+                    "parameters": {"field": "DebtRatio"},
+                }
+                assert message_rows[1].role == "ASSISTANT"
+                answer_record = json.loads(message_rows[1].content)
+                assert answer_record["schema"] == "creditshield.dialog-answer.v1"
+                assert answer_record["answer_status"] == "ANSWERED"
                 assert dialog_version == 2
                 assert review_state == "CREATED"
                 assert outbox_event.status == "PENDING"
