@@ -57,10 +57,14 @@ def test_qwen_runtime_defaults_match_conservative_cpu_profile_and_are_disabled()
 @pytest.mark.parametrize(
     "kwargs",
     [
+        {"context_tokens": 1024},
         {"context_tokens": 2049},
+        {"max_output_tokens": 128},
         {"max_output_tokens": 257},
         {"max_output_tokens": 2048},
+        {"temperature": 0.2},
         {"temperature": 0.31},
+        {"cpu_threads": 3},
         {"cpu_threads": 5},
         {"parallel_slots": 2},
         {"gpu_layers": 1},
@@ -89,6 +93,8 @@ def test_qwen_runtime_defaults_match_conservative_cpu_profile_and_are_disabled()
         {"base_url": "http://127.0.0.1:8080?token=x"},
         {"base_url": "http://127.0.0.1:8080#fragment"},
         {"model": "   "},
+        {"model": "unapproved-model-alias"},
+        {"memory_limit_bytes": 1_000_000_000},
         {"context_tokens": True},
         {"enabled": 1},
         {"temperature": float("nan")},

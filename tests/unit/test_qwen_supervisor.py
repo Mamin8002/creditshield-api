@@ -9,6 +9,7 @@ import pytest
 
 from creditshield.adapters.qwen.client import QwenUnavailable
 from creditshield.adapters.qwen.config import QwenRuntimeConfig
+from creditshield.adapters.qwen.manifest import QwenArtifactPin
 from creditshield.adapters.qwen.supervisor import (
     CgroupV2MemoryGate,
     LlamaServerSupervisor,
@@ -24,9 +25,26 @@ class _Gate:
         if not self.authorized:
             raise PermissionError("manifest is not trusted")
 
-    def assert_artifact_authorized(self, *, model_path: Path, expected_sha256: str) -> None:
-        if not self.authorized or not model_path.is_file() or len(expected_sha256) != 64:
+    def assert_artifact_authorized(
+        self, *, model_path: Path, expected_sha256: str, pin: QwenArtifactPin
+    ) -> None:
+        if (
+            not self.authorized
+            or not model_path.is_file()
+            or len(expected_sha256) != 64
+            or expected_sha256 != pin.model_sha256
+        ):
             raise PermissionError("manifest does not authorize this exact artifact")
+
+    def assert_runtime_authorized(
+        self, *, server_path: Path, expected_sha256: str, pin: QwenArtifactPin
+    ) -> None:
+        if (
+            not self.authorized
+            or not server_path.is_file()
+            or expected_sha256 != pin.llama_server_sha256
+        ):
+            raise PermissionError("manifest does not authorize this exact runtime")
 
 
 class _MemoryGate:
@@ -106,14 +124,40 @@ def _config(model_path: Path, **overrides: Any) -> QwenRuntimeConfig:
     return QwenRuntimeConfig(enabled=True, model_path=str(model_path), **overrides)
 
 
+def _server_binary(tmp_path: Path) -> Path:
+    binary = tmp_path / "llama-server"
+    binary.write_bytes(b"synthetic pinned llama-server")
+    binary.chmod(0o700)
+    return binary
+
+
+def _artifact_pin(model: Path, binary: Path) -> QwenArtifactPin:
+    model.chmod(0o600)
+    return QwenArtifactPin(
+        upstream_revision="a" * 40,
+        model_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        model_size_bytes=model.stat().st_size,
+        llama_cpp_build_id="llama.cpp-b1234",
+        llama_server_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+        chat_template_sha256="b" * 64,
+        manifest_sha256="c" * 64,
+        signature_sha256="d" * 64,
+        signer_id="model-owner",
+        signer_role="MODEL_OWNER",
+        key_id="qwen-key-1",
+        verifier_sha256="e" * 64,
+    )
+
+
 def test_supervisor_requires_manifest_gate_before_process_start(tmp_path: Path) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"valid model bytes")
+    pin = _artifact_pin(model, _server_binary(tmp_path))
     starts: list[object] = []
     supervisor = LlamaServerSupervisor(
         _config(model),
         artifact_gate=_Gate(False),
-        expected_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        artifact_pin=pin,
         popen=lambda *args, **kwargs: starts.append(args) or _Process(),
         health_check=lambda *_: True,
     )
@@ -128,24 +172,26 @@ def test_supervisor_binds_manifest_authorization_to_exact_path_and_sha(
     model = tmp_path / "model.gguf"
     model.write_bytes(b"signed synthetic model")
     expected_sha256 = hashlib.sha256(model.read_bytes()).hexdigest()
+    binary = _server_binary(tmp_path)
+    pin = _artifact_pin(model, binary)
 
     class RecordingGate(_Gate):
         authorized_artifact: tuple[Path, str] | None = None
 
-        def assert_artifact_authorized(self, *, model_path: Path, expected_sha256: str) -> None:
+        def assert_artifact_authorized(
+            self, *, model_path: Path, expected_sha256: str, pin: QwenArtifactPin
+        ) -> None:
             super().assert_artifact_authorized(
-                model_path=model_path, expected_sha256=expected_sha256
+                model_path=model_path, expected_sha256=expected_sha256, pin=pin
             )
             self.authorized_artifact = (model_path, expected_sha256)
 
     gate = RecordingGate()
-    monkeypatch.setattr(
-        "creditshield.adapters.qwen.supervisor.shutil.which", lambda _: "/usr/bin/llama-server"
-    )
+    monkeypatch.setattr("creditshield.adapters.qwen.supervisor.shutil.which", lambda _: str(binary))
     supervisor = LlamaServerSupervisor(
         _config(model),
         artifact_gate=gate,
-        expected_sha256=expected_sha256,
+        artifact_pin=pin,
         memory_gate=_MemoryGate(),
         popen=lambda *args, **kwargs: _Process(),
         health_check=lambda *_: True,
@@ -160,19 +206,22 @@ def test_supervisor_fails_closed_when_signed_manifest_rejects_artifact(
 ) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"synthetic model")
+    binary = _server_binary(tmp_path)
+    pin = _artifact_pin(model, binary)
     starts: list[bool] = []
 
     class RejectingArtifactGate(_Gate):
-        def assert_artifact_authorized(self, *, model_path: Path, expected_sha256: str) -> None:
+        def assert_artifact_authorized(
+            self, *, model_path: Path, expected_sha256: str, pin: QwenArtifactPin
+        ) -> None:
+            del model_path, expected_sha256, pin
             raise PermissionError("artifact digest is absent from signed manifest")
 
-    monkeypatch.setattr(
-        "creditshield.adapters.qwen.supervisor.shutil.which", lambda _: "/usr/bin/llama-server"
-    )
+    monkeypatch.setattr("creditshield.adapters.qwen.supervisor.shutil.which", lambda _: str(binary))
     supervisor = LlamaServerSupervisor(
         _config(model),
         artifact_gate=RejectingArtifactGate(),
-        expected_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        artifact_pin=pin,
         memory_gate=_MemoryGate(),
         popen=lambda *args, **kwargs: starts.append(True) or _Process(),
     )
@@ -184,11 +233,14 @@ def test_supervisor_fails_closed_when_signed_manifest_rejects_artifact(
 
 def test_supervisor_missing_or_mismatched_gguf_fails_closed(tmp_path: Path) -> None:
     missing = tmp_path / "missing.gguf"
+    original = tmp_path / "source.gguf"
+    original.write_bytes(b"original model bytes")
+    pin = _artifact_pin(original, _server_binary(tmp_path))
     starts: list[bool] = []
     supervisor = LlamaServerSupervisor(
         _config(missing),
         artifact_gate=_Gate(),
-        expected_sha256="0" * 64,
+        artifact_pin=pin,
         memory_gate=_MemoryGate(),
         popen=lambda *args, **kwargs: starts.append(True) or _Process(),
     )
@@ -201,12 +253,13 @@ def test_supervisor_missing_llama_server_binary_stays_unavailable(
 ) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"valid model bytes")
+    pin = _artifact_pin(model, _server_binary(tmp_path))
     starts: list[bool] = []
     monkeypatch.setattr("creditshield.adapters.qwen.supervisor.shutil.which", lambda _: None)
     supervisor = LlamaServerSupervisor(
         _config(model),
         artifact_gate=_Gate(),
-        expected_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        artifact_pin=pin,
         memory_gate=_MemoryGate(),
         popen=lambda *args, **kwargs: starts.append(True) or _Process(),
     )
@@ -215,16 +268,38 @@ def test_supervisor_missing_llama_server_binary_stays_unavailable(
     assert "binary is unavailable" in status.reason
     assert starts == []
 
-    model = tmp_path / "tampered.gguf"
     model.write_bytes(b"tampered")
     supervisor = LlamaServerSupervisor(
         _config(model),
         artifact_gate=_Gate(),
-        expected_sha256="0" * 64,
+        artifact_pin=pin,
         memory_gate=_MemoryGate(),
         popen=lambda *args, **kwargs: starts.append(True) or _Process(),
     )
     assert supervisor.start().state is RuntimeState.UNAVAILABLE
+    assert starts == []
+
+
+def test_supervisor_rejects_runtime_binary_that_differs_from_signed_pin(
+    tmp_path: Path, monkeypatch
+) -> None:
+    model = tmp_path / "model.gguf"
+    model.write_bytes(b"valid model bytes")
+    binary = _server_binary(tmp_path)
+    pin = _artifact_pin(model, binary)
+    binary.write_bytes(b"substituted llama-server")
+    starts: list[bool] = []
+    monkeypatch.setattr("creditshield.adapters.qwen.supervisor.shutil.which", lambda _: str(binary))
+    supervisor = LlamaServerSupervisor(
+        _config(model),
+        artifact_gate=_Gate(),
+        artifact_pin=pin,
+        memory_gate=_MemoryGate(),
+        popen=lambda *args, **kwargs: starts.append(True) or _Process(),
+    )
+    status = supervisor.start()
+    assert status.state is RuntimeState.UNAVAILABLE
+    assert "binary SHA-256" in status.reason
     assert starts == []
 
 
@@ -233,6 +308,8 @@ def test_supervisor_launches_cpu_only_with_bounds_health_checks_and_stops(
 ) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"valid model bytes")
+    binary = _server_binary(tmp_path)
+    pin = _artifact_pin(model, binary)
     process = _Process()
     calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
 
@@ -240,14 +317,12 @@ def test_supervisor_launches_cpu_only_with_bounds_health_checks_and_stops(
         calls.append((args, kwargs))
         return process
 
-    monkeypatch.setattr(
-        "creditshield.adapters.qwen.supervisor.shutil.which", lambda _: "/usr/bin/llama-server"
-    )
+    monkeypatch.setattr("creditshield.adapters.qwen.supervisor.shutil.which", lambda _: str(binary))
     memory_gate = _MemoryGate()
     supervisor = LlamaServerSupervisor(
-        _config(model, cpu_threads=3, context_tokens=1024),
+        _config(model),
         artifact_gate=_Gate(),
-        expected_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        artifact_pin=pin,
         memory_gate=memory_gate,
         popen=fake_popen,
         health_check=lambda url, timeout: url.endswith("/health"),
@@ -258,8 +333,11 @@ def test_supervisor_launches_cpu_only_with_bounds_health_checks_and_stops(
     command = calls[0][0][0]
     assert "--n-gpu-layers" in command and command[command.index("--n-gpu-layers") + 1] == "0"
     assert command[command.index("--parallel") + 1] == "1"
-    assert command[command.index("--threads") + 1] == "3"
-    assert "--ctx-size" in command
+    assert command[command.index("--threads") + 1] == "4"
+    assert command[command.index("--threads-batch") + 1] == "4"
+    assert command[command.index("--ctx-size") + 1] == "2048"
+    assert "--jinja" in command
+    assert command[command.index("--chat-template-kwargs") + 1] == '{"enable_thinking":false}'
     assert command[command.index("--alias") + 1] == "qwen3-1.7b-q4_k_m"
     assert calls[0][1]["start_new_session"] is True
     assert "preexec_fn" not in calls[0][1]
@@ -272,15 +350,15 @@ def test_supervisor_launches_cpu_only_with_bounds_health_checks_and_stops(
 def test_supervisor_health_timeout_terminates_process(tmp_path: Path, monkeypatch) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"valid model bytes")
+    binary = _server_binary(tmp_path)
+    pin = _artifact_pin(model, binary)
     process = _Process()
-    monkeypatch.setattr(
-        "creditshield.adapters.qwen.supervisor.shutil.which", lambda _: "/usr/bin/llama-server"
-    )
+    monkeypatch.setattr("creditshield.adapters.qwen.supervisor.shutil.which", lambda _: str(binary))
     ticks = iter([0.0, 0.0, 2.0])
     supervisor = LlamaServerSupervisor(
         _config(model, startup_timeout_seconds=1.0),
         artifact_gate=_Gate(),
-        expected_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        artifact_pin=pin,
         memory_gate=_MemoryGate(),
         popen=lambda *args, **kwargs: process,
         health_check=lambda *_: False,
@@ -294,11 +372,12 @@ def test_supervisor_health_timeout_terminates_process(tmp_path: Path, monkeypatc
 def test_supervisor_refuses_to_start_without_a_cgroup_memory_gate(tmp_path: Path) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"synthetic model bytes")
+    pin = _artifact_pin(model, _server_binary(tmp_path))
     starts: list[bool] = []
     supervisor = LlamaServerSupervisor(
         _config(model),
         artifact_gate=_Gate(),
-        expected_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        artifact_pin=pin,
         popen=lambda *args, **kwargs: starts.append(True) or _Process(),
     )
     status = supervisor.start()
@@ -310,6 +389,7 @@ def test_supervisor_refuses_to_start_without_a_cgroup_memory_gate(tmp_path: Path
 def test_supervisor_refuses_start_when_memory_or_swap_limit_is_unsafe(tmp_path: Path) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"synthetic model bytes")
+    pin = _artifact_pin(model, _server_binary(tmp_path))
     starts: list[bool] = []
 
     class BinaryAvailable:
@@ -325,7 +405,7 @@ def test_supervisor_refuses_start_when_memory_or_swap_limit_is_unsafe(tmp_path: 
         supervisor = LlamaServerSupervisor(
             _config(model),
             artifact_gate=_Gate(),
-            expected_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+            artifact_pin=pin,
             memory_gate=memory_gate,
             popen=BinaryAvailable(),
         )
@@ -385,6 +465,8 @@ def test_supervisor_force_kills_process_that_does_not_stop_on_terminate(
 ) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"synthetic model bytes")
+    binary = _server_binary(tmp_path)
+    pin = _artifact_pin(model, binary)
 
     class HungProcess(_Process):
         def __init__(self) -> None:
@@ -404,13 +486,11 @@ def test_supervisor_force_kills_process_that_does_not_stop_on_terminate(
             self.killed = True
 
     process = HungProcess()
-    monkeypatch.setattr(
-        "creditshield.adapters.qwen.supervisor.shutil.which", lambda _: "/usr/bin/llama-server"
-    )
+    monkeypatch.setattr("creditshield.adapters.qwen.supervisor.shutil.which", lambda _: str(binary))
     supervisor = LlamaServerSupervisor(
         _config(model),
         artifact_gate=_Gate(),
-        expected_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        artifact_pin=pin,
         memory_gate=_MemoryGate(),
         popen=lambda *args, **kwargs: process,
         health_check=lambda *_: True,
@@ -425,6 +505,8 @@ def test_supervisor_retains_unresponsive_process_reference_after_failed_kill(
 ) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"synthetic model bytes")
+    binary = _server_binary(tmp_path)
+    pin = _artifact_pin(model, binary)
 
     class UnresponsiveProcess(_Process):
         def terminate(self) -> None:
@@ -437,13 +519,11 @@ def test_supervisor_retains_unresponsive_process_reference_after_failed_kill(
             raise subprocess.TimeoutExpired("llama-server", timeout)
 
     process = UnresponsiveProcess()
-    monkeypatch.setattr(
-        "creditshield.adapters.qwen.supervisor.shutil.which", lambda _: "/usr/bin/llama-server"
-    )
+    monkeypatch.setattr("creditshield.adapters.qwen.supervisor.shutil.which", lambda _: str(binary))
     supervisor = LlamaServerSupervisor(
         _config(model),
         artifact_gate=_Gate(),
-        expected_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        artifact_pin=pin,
         memory_gate=_MemoryGate(),
         popen=lambda *args, **kwargs: process,
         health_check=lambda *_: True,

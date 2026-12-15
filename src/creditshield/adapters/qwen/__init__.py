@@ -1,7 +1,12 @@
 """Optional, fail-closed boundary for a local llama.cpp Qwen3 service."""
 
-from creditshield.adapters.qwen.client import LlamaCppClient, QwenUnavailable
+from creditshield.adapters.qwen.client import LlamaCppClient
 from creditshield.adapters.qwen.config import QwenRuntimeConfig
+from creditshield.adapters.qwen.errors import QwenUnavailable
+from creditshield.adapters.qwen.manifest import (
+    QwenArtifactPin,
+    SubprocessQwenArtifactGate,
+)
 from creditshield.adapters.qwen.plans import (
     IntentSource,
     QwenIntentPlan,
@@ -14,6 +19,7 @@ from creditshield.adapters.qwen.supervisor import (
     RuntimeState,
     RuntimeStatus,
 )
+from creditshield.adapters.qwen.tokenizer import LlamaServerTokenizer
 from creditshield.adapters.qwen.tokens import (
     PromptMessage,
     QuestionTooLong,
@@ -24,12 +30,15 @@ from creditshield.adapters.qwen.tokens import (
 __all__ = [
     "LlamaCppClient",
     "LlamaServerSupervisor",
+    "LlamaServerTokenizer",
     "CgroupV2MemoryGate",
     "IntentSource",
     "PromptMessage",
     "QwenIntentPlan",
     "QwenIntentResolution",
     "QwenRuntimeConfig",
+    "QwenArtifactPin",
+    "SubprocessQwenArtifactGate",
     "RuntimeState",
     "RuntimeStatus",
     "QwenUnavailable",

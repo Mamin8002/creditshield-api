@@ -3,41 +3,22 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Mapping, Sequence, Set
-from pathlib import Path
 from typing import Protocol
-from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from creditshield.adapters.qwen.config import QwenRuntimeConfig
+from creditshield.adapters.qwen.errors import QwenUnavailable
 from creditshield.adapters.qwen.plans import (
     QwenIntentResolution,
     validate_intent_plan,
 )
+from creditshield.adapters.qwen.transport import LlamaServerHttpTransport
 
 
 class ArtifactAuthorizationGate(Protocol):
     """A trusted artifact subsystem must authorize the pinned signed GGUF manifest."""
 
     def assert_authorized(self) -> None: ...
-
-
-class PinnedArtifactAuthorizationGate(ArtifactAuthorizationGate, Protocol):
-    """Also bind the signed manifest decision to the exact local file and digest."""
-
-    def assert_artifact_authorized(self, *, model_path: Path, expected_sha256: str) -> None: ...
-
-
-class QwenUnavailable(RuntimeError):
-    """Qwen is disabled, untrusted, unreachable, or returned an invalid response."""
-
-
-class _RejectRedirectHandler(HTTPRedirectHandler):
-    """Prevent prompt-bearing requests from being replayed to redirect targets."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
-        return None
 
 
 class LlamaCppClient:
@@ -55,6 +36,7 @@ class LlamaCppClient:
     ) -> None:
         self._config = config
         self._artifact_gate = artifact_gate
+        self._transport = LlamaServerHttpTransport(config)
 
     async def generate_plan(
         self,
@@ -105,32 +87,7 @@ class LlamaCppClient:
             raise QwenUnavailable("Qwen completion was unavailable or invalid") from exc
 
     def _post_json(self, payload: dict[str, object]) -> dict[str, object]:
-        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        request = Request(
-            f"{self._config.base_url.rstrip('/')}/v1/chat/completions",
-            data=body,
-            headers=_request_headers(self._config.auth_token),
-            method="POST",
-        )
-        try:
-            # Prompts contain private explanation context. Ignore environment proxy
-            # variables so a local endpoint cannot silently route through a proxy.
-            opener = build_opener(ProxyHandler({}), _RejectRedirectHandler)
-            with opener.open(request, timeout=self._config.timeout_seconds) as response:
-                if response.status != 200:
-                    raise QwenUnavailable("llama-server returned a non-success status")
-                raw = response.read(self._config.max_response_bytes + 1)
-        except (HTTPError, URLError, TimeoutError, OSError) as exc:
-            raise QwenUnavailable("llama-server request failed") from exc
-        if len(raw) > self._config.max_response_bytes:
-            raise QwenUnavailable("llama-server response exceeded the configured limit")
-        try:
-            decoded = json.loads(raw)
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise QwenUnavailable("llama-server returned malformed JSON") from exc
-        if not isinstance(decoded, dict):
-            raise QwenUnavailable("llama-server response must be a JSON object")
-        return decoded
+        return self._transport.post_json("/v1/chat/completions", payload)
 
 
 def _extract_content(response: dict[str, object]) -> str:
@@ -149,13 +106,6 @@ def _extract_content(response: dict[str, object]) -> str:
     if not isinstance(content, str) or not content:
         raise ValueError("completion content must be non-empty text")
     return content
-
-
-def _request_headers(auth_token: str | None) -> dict[str, str]:
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    if auth_token:
-        headers["Authorization"] = f"Bearer {auth_token}"
-    return headers
 
 
 def _validate_messages(messages: Sequence[dict[str, str]]) -> None:

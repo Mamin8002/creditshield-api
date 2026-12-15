@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -133,7 +134,8 @@ class QwenJobExecutor:
         context = await self._store.load_prompt_context(session, job)
         _assert_context_is_current(context)
         try:
-            messages = fit_prompt(
+            messages = await asyncio.to_thread(
+                fit_prompt,
                 context.messages,
                 budget=self._budget,
                 count_template_tokens=self._tokenizer,

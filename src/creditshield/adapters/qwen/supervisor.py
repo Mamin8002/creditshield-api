@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import json
 import shutil
+import stat
 import subprocess
 import threading
 import time
@@ -16,11 +18,12 @@ from typing import Protocol
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
-from creditshield.adapters.qwen.client import (
-    PinnedArtifactAuthorizationGate,
-    QwenUnavailable,
-)
 from creditshield.adapters.qwen.config import QwenRuntimeConfig
+from creditshield.adapters.qwen.errors import QwenUnavailable
+from creditshield.adapters.qwen.manifest import (
+    QwenArtifactAuthorizationGate,
+    QwenArtifactPin,
+)
 
 
 class RuntimeState(StrEnum):
@@ -137,17 +140,19 @@ class LlamaServerSupervisor:
         self,
         config: QwenRuntimeConfig,
         *,
-        artifact_gate: PinnedArtifactAuthorizationGate,
-        expected_sha256: str,
+        artifact_gate: QwenArtifactAuthorizationGate,
+        artifact_pin: QwenArtifactPin,
         memory_gate: MemoryIsolationGate | None = None,
         popen: Callable[..., ProcessLike] = subprocess.Popen,
         health_check: Callable[[str, float], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        if not isinstance(artifact_pin, QwenArtifactPin):
+            raise ValueError("a trusted immutable Qwen artifact pin is required")
         self._config = config
         self._gate = artifact_gate
-        self._expected_sha256 = expected_sha256
+        self._artifact_pin = artifact_pin
         self._memory_gate = memory_gate
         self._popen = popen
         self._health_check = health_check or _health_check
@@ -185,42 +190,83 @@ class LlamaServerSupervisor:
             if stopped.state is RuntimeState.UNAVAILABLE:
                 return stopped
             return self._set(RuntimeState.STANDBY, "Qwen is disabled")
-        if self._process is not None and self._process.poll() is None:
-            return self.status
+        if self._process is not None:
+            try:
+                process_running = self._process.poll() is None
+            except OSError:
+                return self._set(
+                    RuntimeState.UNAVAILABLE,
+                    "llama-server process status could not be verified",
+                    self._process.pid,
+                )
+            if process_running:
+                return self.status
+            self._process = None
+            self._status = RuntimeStatus(RuntimeState.UNAVAILABLE, "llama-server exited")
         try:
             self._gate.assert_authorized()
             if self._memory_gate is None:
                 raise QwenUnavailable("dedicated cgroup v2 memory isolation is unavailable")
             self._memory_gate.assert_isolated(memory_limit_bytes=self._config.memory_limit_bytes)
-            model_path = Path(self._config.model_path).expanduser().resolve(strict=True)
-            if not model_path.is_file() or model_path.stat().st_size <= 0:
+            configured_model_path = Path(self._config.model_path).expanduser()
+            if configured_model_path.is_symlink():
+                raise QwenUnavailable("GGUF artifact path must not be a symbolic link")
+            model_path = configured_model_path.resolve(strict=True)
+            model_stat = model_path.stat()
+            if not stat.S_ISREG(model_stat.st_mode) or model_stat.st_mode & 0o022:
+                raise QwenUnavailable("GGUF artifact permissions or file type are unsafe")
+            if model_stat.st_size != self._artifact_pin.model_size_bytes:
                 raise QwenUnavailable("GGUF artifact is missing or empty")
-            if len(self._expected_sha256) != 64 or any(
-                c not in "0123456789abcdef" for c in self._expected_sha256
-            ):
-                raise QwenUnavailable("GGUF SHA-256 pin is invalid")
             digest = hashlib.sha256()
             with model_path.open("rb") as artifact:
                 for chunk in iter(lambda: artifact.read(1024 * 1024), b""):
                     digest.update(chunk)
-            if digest.hexdigest() != self._expected_sha256:
+            if digest.hexdigest() != self._artifact_pin.model_sha256:
                 raise QwenUnavailable("GGUF SHA-256 does not match the authorized pin")
             try:
                 self._gate.assert_artifact_authorized(
                     model_path=model_path,
-                    expected_sha256=self._expected_sha256,
+                    expected_sha256=self._artifact_pin.model_sha256,
+                    pin=self._artifact_pin,
                 )
             except Exception as exc:
                 raise QwenUnavailable(
                     "signed artifact manifest does not authorize the pinned GGUF"
                 ) from exc
-            binary = shutil.which(self._config.server_binary)
-            if binary is None:
+            resolved_binary = shutil.which(self._config.server_binary)
+            if resolved_binary is None:
                 raise QwenUnavailable("llama-server binary is unavailable")
+            binary_candidate = Path(resolved_binary)
+            if binary_candidate.is_symlink():
+                raise QwenUnavailable("llama-server binary path must not be a symbolic link")
+            binary_path = binary_candidate.resolve(strict=True)
+            binary_stat = binary_path.stat()
+            if (
+                not stat.S_ISREG(binary_stat.st_mode)
+                or not binary_stat.st_mode & 0o111
+                or binary_stat.st_mode & 0o022
+            ):
+                raise QwenUnavailable("llama-server binary permissions or file type are unsafe")
+            binary_digest = hashlib.sha256()
+            with binary_path.open("rb") as binary_stream:
+                for chunk in iter(lambda: binary_stream.read(1024 * 1024), b""):
+                    binary_digest.update(chunk)
+            if binary_digest.hexdigest() != self._artifact_pin.llama_server_sha256:
+                raise QwenUnavailable("llama-server binary SHA-256 does not match its signed pin")
+            try:
+                self._gate.assert_runtime_authorized(
+                    server_path=binary_path,
+                    expected_sha256=self._artifact_pin.llama_server_sha256,
+                    pin=self._artifact_pin,
+                )
+            except Exception as exc:
+                raise QwenUnavailable(
+                    "signed artifact manifest does not authorize the llama-server runtime"
+                ) from exc
             parsed_host = "127.0.0.1"
             port = _loopback_port(self._config.base_url)
             command = [
-                binary,
+                str(binary_path),
                 "--model",
                 str(model_path),
                 "--alias",
@@ -233,10 +279,15 @@ class LlamaServerSupervisor:
                 str(self._config.context_tokens),
                 "--threads",
                 str(self._config.cpu_threads),
+                "--threads-batch",
+                str(self._config.cpu_threads),
                 "--parallel",
                 "1",
                 "--n-gpu-layers",
                 "0",
+                "--jinja",
+                "--chat-template-kwargs",
+                json.dumps({"enable_thinking": False}, separators=(",", ":")),
                 "--no-webui",
             ]
             self._set(RuntimeState.STARTING, "starting authorized local model")

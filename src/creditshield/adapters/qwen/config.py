@@ -8,6 +8,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+_MODEL_ALIAS = "qwen3-1.7b-q4_k_m"
+
 
 @dataclass(frozen=True, slots=True)
 class QwenRuntimeConfig:
@@ -108,18 +110,18 @@ class QwenRuntimeConfig:
                 raise ValueError("Qwen allowlisted DNS host must use an internal/local suffix")
             if not self.auth_token or not self.auth_token.strip():
                 raise ValueError("Qwen non-loopback endpoint requires authentication")
-        if not isinstance(self.model, str) or not self.model.strip() or len(self.model) > 128:
-            raise ValueError("Qwen model identifier must contain 1..128 characters")
-        if not 1 <= self.context_tokens <= 2048:
-            raise ValueError("Qwen context_tokens must be in 1..2048")
-        if not 1 <= self.max_output_tokens <= 256:
-            raise ValueError("Qwen max_output_tokens must be in 1..256")
+        if self.model != _MODEL_ALIAS:
+            raise ValueError("Qwen model identifier is fixed to the approved Qwen3 alias")
+        if self.context_tokens != 2048:
+            raise ValueError("Qwen context_tokens is fixed at 2048")
+        if self.max_output_tokens != 256:
+            raise ValueError("Qwen max_output_tokens is fixed at 256")
         if self.max_output_tokens >= self.context_tokens:
             raise ValueError("Qwen output reservation must be smaller than the context")
-        if not 0.0 <= self.temperature <= 0.3:
-            raise ValueError("Qwen temperature must be in 0..0.3")
-        if not 1 <= self.cpu_threads <= 4:
-            raise ValueError("Qwen cpu_threads must be in 1..4")
+        if self.temperature != 0.3:
+            raise ValueError("Qwen temperature is fixed at 0.3")
+        if self.cpu_threads != 4:
+            raise ValueError("Qwen cpu_threads is fixed at 4")
         if self.parallel_slots != 1:
             raise ValueError("Qwen parallel_slots is fixed at 1")
         if self.gpu_layers != 0:
@@ -128,8 +130,8 @@ class QwenRuntimeConfig:
             raise ValueError("Qwen timeout_seconds must be in 0.1..30")
         if not 256 <= self.max_response_bytes <= 131_072:
             raise ValueError("Qwen max_response_bytes must be in 256..131072")
-        if not 1_000_000_000 <= self.memory_limit_bytes <= 2_500_000_000:
-            raise ValueError("Qwen memory_limit_bytes must be in 1e9..2.5e9")
+        if not 2_000_000_000 <= self.memory_limit_bytes <= 2_500_000_000:
+            raise ValueError("Qwen memory_limit_bytes must be in 2e9..2.5e9")
         if not 1.0 <= self.startup_timeout_seconds <= 60.0:
             raise ValueError("Qwen startup_timeout_seconds must be in 1..60")
         if not isinstance(self.server_binary, str) or not self.server_binary.strip():
