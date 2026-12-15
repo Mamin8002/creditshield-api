@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import AsyncIterator
+import secrets
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
@@ -17,8 +18,13 @@ from creditshield.adapters.persistence.authorization import (
     bind_client_resource,
     current_disclosure_policy,
 )
+from creditshield.adapters.persistence.client_projection import build_client_projection
 from creditshield.adapters.persistence.credentials import InvalidServiceCredential
-from creditshield.adapters.persistence.idempotency import IdempotencyConflict, reserve_idempotency
+from creditshield.adapters.persistence.idempotency import (
+    IdempotencyConflict,
+    idempotency_key_hash,
+    reserve_idempotency,
+)
 from creditshield.adapters.persistence.models import (
     Decision,
     DecisionContext,
@@ -26,13 +32,21 @@ from creditshield.adapters.persistence.models import (
     DeliveryReceipt,
     DeliveryToken,
     Explanation,
+    IdempotencyRecord,
     Projection,
     disclosure_policy_from_json,
 )
 from creditshield.adapters.persistence.scope import ServiceIdentity
 from creditshield.application.decisions import AuthenticationFailure, IdempotencyMismatch
-from creditshield.application.delivery import DeliveryConflict, DeliveryReceiptResult
+from creditshield.application.delivery import (
+    DeliveryConflict,
+    DeliveryReceiptResult,
+    IssuedDeliveryEnvelope,
+)
+from creditshield.core.explanations import DisclosurePolicy
 from creditshield.domain.canonical_json import canonical_sha256
+
+DELIVERY_TOKEN_TTL = timedelta(minutes=15)
 
 
 class SQLAlchemyDeliveryWorkflowGateway:
@@ -49,6 +63,145 @@ class SQLAlchemyDeliveryWorkflowGateway:
                 yield session
         except InvalidServiceCredential as exc:
             raise AuthenticationFailure from exc
+
+    async def issue_delivery_envelope(
+        self,
+        *,
+        service_token: str,
+        explanation_id: UUID,
+        decision_id: UUID,
+        revision_id: UUID,
+        revision_version: int,
+        result_version: int,
+        projection_id: UUID,
+    ) -> IssuedDeliveryEnvelope | None:
+        """Persist a token for the exact current projection, returning its raw value once.
+
+        The active receipt permission and disclosure policy are checked in this
+        transaction. Only the SHA-256 digest is persisted; the bearer value exists
+        only in this return value and the HTTP response that carries it.
+        """
+
+        async with self._transaction(service_token) as session:
+            identity = _identity(session)
+            try:
+                await bind_client_resource(
+                    session,
+                    identity=identity,
+                    service_token=service_token,
+                    resource_type="EXPLANATION",
+                    resource_id=explanation_id,
+                    permission="delivery:confirm",
+                )
+            except PermissionError:
+                # GET remains useful to integrations that can read explanations
+                # but have not been granted delivery confirmation.
+                return None
+
+            current_policy = await _current_policy(session)
+
+            try:
+                explanation, decision, revision, projection = await _load_current_projection(
+                    session, explanation_id, projection_id
+                )
+            except (DeliveryConflict, PermissionError):
+                # The explanation GET may race a new revision or a policy-side
+                # invalidation. The read remains valid; simply omit its envelope.
+                return None
+            subject_id = cast(
+                UUID | None, await session.scalar(text("SELECT creditshield.current_subject_id()"))
+            )
+            if (
+                subject_id is None
+                or explanation.decision_id != decision_id
+                or explanation.revision_id != revision_id
+                or revision.revision_version != revision_version
+                or explanation.result_version != result_version
+                or projection.result_version != result_version
+                or decision.integration_id != identity.integration_id
+                or explanation.status not in {"COMPLETED", "LIMITED"}
+                or result_version < 1
+                or projection.mode is None
+                or not projection.rule_version
+                or len(projection.rule_version) > 96
+                or not isinstance(projection.projection, dict)
+                or canonical_sha256(projection.projection) != projection.projection_hash
+                or not _has_typed_assertion(projection.projection)
+            ):
+                return None
+
+            trusted_snapshot = revision.trusted_snapshot
+            profile_version = (
+                trusted_snapshot.get("profile_version")
+                if isinstance(trusted_snapshot, Mapping)
+                else None
+            )
+            if not isinstance(profile_version, str) or not profile_version:
+                return None
+            try:
+                client_projection = build_client_projection(
+                    projection.projection,
+                    expected_decision_id=str(decision.id),
+                    expected_revision_id=str(revision.id),
+                    expected_revision_version=revision.revision_version,
+                    expected_profile_version=profile_version,
+                    expected_snapshot_hash=revision.data_hash,
+                    current_policy=current_policy,
+                )
+            except (TypeError, ValueError, KeyError, RuntimeError):
+                return None
+            if (
+                client_projection.mode is None
+                or client_projection.status.value not in {"COMPLETED", "LIMITED"}
+                or not _has_client_projection_assertion(client_projection)
+            ):
+                return None
+
+            issued_at = _aware(
+                cast(datetime, await session.scalar(text("SELECT clock_timestamp()")))
+            )
+            expires_at = issued_at + DELIVERY_TOKEN_TTL
+            token_id = uuid4()
+            raw_token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(raw_token.encode("ascii")).digest()
+            delivery = DeliveryToken(
+                id=token_id,
+                organization_id=identity.organization_id,
+                subject_id=subject_id,
+                explanation_id=explanation.id,
+                decision_id=decision.id,
+                revision_id=revision.id,
+                projection_id=projection.id,
+                token_hash=token_hash,
+                rule_version=projection.rule_version,
+                issued_at=issued_at,
+                expires_at=expires_at,
+            )
+            session.add(delivery)
+            await session.flush()
+            await append_audit_event(
+                session,
+                organization_id=identity.organization_id,
+                subject_id=subject_id,
+                actor_type="SERVICE",
+                actor_id=str(identity.credential_id),
+                action="DELIVERY_ENVELOPE_ISSUED",
+                resource_type="delivery_token",
+                resource_id=str(token_id),
+                resource_version=projection.rule_version,
+                check_result="ALLOWED",
+                metadata_safe={"operation": "CLIENT_DISPLAY"},
+            )
+            return IssuedDeliveryEnvelope(
+                delivery_id=_delivery_id_from_token_id(token_id),
+                delivery_token=raw_token,
+                revision_id=str(revision.id),
+                result_version=projection.result_version,
+                projection_id=str(projection.id),
+                rule_version=projection.rule_version,
+                issued_at=issued_at,
+                expires_at=expires_at,
+            )
 
     async def accept_delivery_receipt(
         self,
@@ -88,7 +241,6 @@ class SQLAlchemyDeliveryWorkflowGateway:
                 resource_id=explanation_id,
                 permission="delivery:confirm",
             )
-            await _require_current_policy(session)
 
             # Serialize attempts for one tenant/business delivery identity. This also
             # closes the race where two different idempotency keys arrive together.
@@ -96,24 +248,27 @@ class SQLAlchemyDeliveryWorkflowGateway:
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
                 {"scope": f"{identity.organization_id}:{delivery_id}"},
             )
-            explanation, decision, revision, projection = await _load_current_projection(
-                session, explanation_id, requested_projection_id
+            # Resolve the original revision context for the request fingerprint, but
+            # defer current-result preconditions until after transport-key handling.
+            explanation_hint = await session.scalar(
+                select(Explanation).where(Explanation.id == explanation_id).with_for_update()
             )
+            if explanation_hint is None:
+                raise PermissionError("explanation is unavailable")
+            revision_hint = await session.scalar(
+                select(DecisionRevision).where(DecisionRevision.id == explanation_hint.revision_id)
+            )
+            if revision_hint is None:
+                raise DeliveryConflict("the explanation's trusted revision is unavailable")
             context = await session.scalar(
-                select(DecisionContext).where(DecisionContext.id == revision.context_id)
+                select(DecisionContext).where(DecisionContext.id == revision_hint.context_id)
             )
             if context is None:
                 raise DeliveryConflict("the explanation's trusted context is unavailable")
-            existing = await session.scalar(
-                select(DeliveryReceipt).where(
-                    DeliveryReceipt.organization_id == identity.organization_id,
-                    DeliveryReceipt.delivery_id == delivery_id,
-                )
-            )
-            receipt_id = existing.id if existing is not None else uuid4()
             subject_id = cast(
                 UUID, await session.scalar(text("SELECT creditshield.current_subject_id()"))
             )
+            provisional_receipt_id = uuid4()
             try:
                 reservation = await reserve_idempotency(
                     session,
@@ -123,9 +278,9 @@ class SQLAlchemyDeliveryWorkflowGateway:
                     operation_id="createDeliveryReceipt",
                     target_key=str(explanation_id),
                     idempotency_key=idempotency_key,
-                    payload=_delivery_business_body(payload),
+                    payload=_delivery_idempotency_body(payload, token_hash=token_hash),
                     resource_type="delivery_receipt",
-                    resource_id=receipt_id,
+                    resource_id=provisional_receipt_id,
                     response_status=201,
                     expires_at=datetime.now(UTC) + timedelta(hours=24),
                     pepper=self._idempotency_pepper,
@@ -139,27 +294,62 @@ class SQLAlchemyDeliveryWorkflowGateway:
                 replayed = await session.scalar(
                     select(DeliveryReceipt).where(DeliveryReceipt.id == reservation.resource_id)
                 )
-                if replayed is None or replayed.payload_hash != payload_hash:
+                if (
+                    replayed is None
+                    or replayed.organization_id != identity.organization_id
+                    or replayed.subject_id != subject_id
+                    or replayed.explanation_id != explanation_id
+                    or replayed.delivery_id != delivery_id
+                    or replayed.payload_hash != payload_hash
+                ):
                     raise DeliveryConflict("the previous receipt is unavailable or changed")
+                await _require_unrevoked_receipt_token(
+                    session, receipt=replayed, token_hash=token_hash
+                )
                 return _receipt_result(replayed, duplicate=True)
 
+            existing = await session.scalar(
+                select(DeliveryReceipt).where(
+                    DeliveryReceipt.organization_id == identity.organization_id,
+                    DeliveryReceipt.delivery_id == delivery_id,
+                )
+            )
             if existing is not None:
-                if existing.payload_hash != payload_hash:
+                if (
+                    existing.subject_id != subject_id
+                    or existing.explanation_id != explanation_id
+                    or existing.payload_hash != payload_hash
+                ):
                     raise DeliveryConflict("delivery_id was already used with different content")
+                await _require_unrevoked_receipt_token(
+                    session, receipt=existing, token_hash=token_hash
+                )
+                idempotency_record = await session.scalar(
+                    select(IdempotencyRecord)
+                    .where(
+                        IdempotencyRecord.organization_id == identity.organization_id,
+                        IdempotencyRecord.integration_id == identity.integration_id,
+                        IdempotencyRecord.operation_id == "createDeliveryReceipt",
+                        IdempotencyRecord.target_key == str(explanation_id),
+                        IdempotencyRecord.key_hash
+                        == idempotency_key_hash(idempotency_key, self._idempotency_pepper),
+                    )
+                    .with_for_update()
+                )
+                if idempotency_record is None:
+                    raise RuntimeError("delivery idempotency reservation disappeared")
+                idempotency_record.resource_id = existing.id
+                idempotency_record.response_status = 200
+                await session.flush()
                 return _receipt_result(existing, duplicate=True)
 
-            now = cast(datetime, await session.scalar(text("SELECT clock_timestamp()")))
-            if (
-                explanation.status not in {"COMPLETED", "LIMITED"}
-                or explanation.result_version < 1
-                or projection.result_version != explanation.result_version
-                or projection.mode is None
-                or not isinstance(projection.projection, dict)
-                or canonical_sha256(projection.projection) != projection.projection_hash
-                or projection.projection.get("mode") != projection.mode
-                or not _has_typed_assertion(projection.projection)
-            ):
-                raise DeliveryConflict("the current explanation has no eligible typed projection")
+            receipt_id = provisional_receipt_id
+            current_policy = await _current_policy(session)
+            explanation, decision, revision, projection = await _load_current_projection(
+                session, explanation_id, requested_projection_id
+            )
+            if revision.id != revision_hint.id or context.id != revision.context_id:
+                raise DeliveryConflict("the explanation revision changed during receipt handling")
 
             delivery = await session.scalar(
                 select(DeliveryToken).where(
@@ -192,9 +382,50 @@ class SQLAlchemyDeliveryWorkflowGateway:
                 or _payload_positive_int(payload, "result_version") != projection.result_version
                 or issued_at != _aware(delivery.issued_at)
                 or expires_at != _aware(delivery.expires_at)
+                or expires_at != issued_at + DELIVERY_TOKEN_TTL
             ):
                 raise DeliveryConflict("receipt fields do not match the issued delivery")
-            if now >= delivery.expires_at:
+
+            now = cast(datetime, await session.scalar(text("SELECT clock_timestamp()")))
+            if (
+                explanation.status not in {"COMPLETED", "LIMITED"}
+                or explanation.result_version < 1
+                or projection.result_version != explanation.result_version
+                or projection.mode is None
+                or not isinstance(projection.projection, dict)
+                or not isinstance(projection.projection.get("snapshot"), dict)
+                or canonical_sha256(projection.projection) != projection.projection_hash
+                or not _has_typed_assertion(projection.projection)
+                or decision.integration_id != identity.integration_id
+            ):
+                raise DeliveryConflict("the current explanation has no eligible typed projection")
+
+            trusted_snapshot = revision.trusted_snapshot
+            profile_version = (
+                trusted_snapshot.get("profile_version")
+                if isinstance(trusted_snapshot, Mapping)
+                else None
+            )
+            if not isinstance(profile_version, str) or not profile_version:
+                raise DeliveryConflict("the current disclosure profile is unavailable")
+            try:
+                visible_projection = build_client_projection(
+                    projection.projection,
+                    expected_decision_id=str(decision.id),
+                    expected_revision_id=str(revision.id),
+                    expected_revision_version=revision.revision_version,
+                    expected_profile_version=profile_version,
+                    expected_snapshot_hash=revision.data_hash,
+                    current_policy=current_policy,
+                )
+            except (TypeError, ValueError, KeyError, RuntimeError) as exc:
+                raise DeliveryConflict("the current typed disclosure is unavailable") from exc
+            if visible_projection.mode is None or not _has_client_projection_assertion(
+                visible_projection
+            ):
+                raise DeliveryConflict("the current policy no longer permits display assertions")
+
+            if _delivery_expired(now, delivery.expires_at):
                 raise DeliveryConflict("the first receipt arrived after the delivery token expired")
             if displayed_at < delivery.issued_at or displayed_at > now:
                 raise DeliveryConflict("displayed_at is outside the verifiable delivery window")
@@ -237,10 +468,10 @@ def _identity(session: Any) -> ServiceIdentity:
     return identity
 
 
-async def _require_current_policy(session: Any) -> None:
+async def _current_policy(session: Any) -> DisclosurePolicy:
     row = await current_disclosure_policy(session)
     try:
-        disclosure_policy_from_json(dict(row["policy_json"]))
+        return disclosure_policy_from_json(dict(row["policy_json"]))
     except (KeyError, TypeError, ValueError) as exc:
         raise RuntimeError("the active disclosure policy is invalid") from exc
 
@@ -281,9 +512,19 @@ async def _load_current_projection(
 def _has_typed_assertion(projection: object) -> bool:
     if not isinstance(projection, dict):
         return False
-    if projection.get("mode") not in {"FACTS_ONLY", "INDEPENDENT", "VERIFIED"}:
+    # Current persisted Core envelopes place typed assertions under snapshot;
+    # the flat shape remains supported for the existing receipt contract fixtures.
+    snapshot = projection.get("snapshot")
+    values = snapshot if isinstance(snapshot, dict) else projection
+    if isinstance(snapshot, dict):
+        mode = projection.get("mode") or snapshot.get("mode") or "typed"
+        status = projection.get("status") or snapshot.get("status") or "typed"
+    else:
+        mode = projection.get("mode")
+        status = projection.get("status")
+    if mode not in {"FACTS_ONLY", "INDEPENDENT", "VERIFIED", "typed"}:
         return False
-    if projection.get("status") not in {"COMPLETED", "LIMITED"}:
+    if status not in {"COMPLETED", "LIMITED", "typed"}:
         return False
     required_keys = {
         "facts": {"field", "value", "title", "explanation"},
@@ -291,12 +532,59 @@ def _has_typed_assertion(projection: object) -> bool:
         "risk_factors": {"code", "direction", "title", "explanation", "fact_refs"},
     }
     for field, keys in required_keys.items():
-        values = projection.get(field)
-        if isinstance(values, list) and any(
-            isinstance(item, dict) and keys.issubset(item) for item in values
+        assertions = values.get(field)
+        if not isinstance(assertions, list):
+            continue
+        if any(
+            isinstance(item, dict)
+            and (
+                _typed_assertion_is_complete(field, item)
+                if isinstance(snapshot, dict)
+                else keys.issubset(item)
+            )
+            for item in assertions
         ):
             return True
     return False
+
+
+def _typed_assertion_is_complete(field: str, item: dict[str, object]) -> bool:
+    """Recognize the typed-projection codec shape, including evidence references."""
+
+    expected_type, keys = {
+        "facts": (
+            "fact",
+            {"assertion_id", "field", "value", "title", "explanation", "evidence_refs"},
+        ),
+        "official_reasons": (
+            "official_reason",
+            {"assertion_id", "code", "title", "explanation", "evidence_refs"},
+        ),
+        "risk_factors": (
+            "risk_factor",
+            {
+                "assertion_id",
+                "code",
+                "direction",
+                "title",
+                "explanation",
+                "fact_refs",
+                "evidence_refs",
+            },
+        ),
+    }[field]
+    refs = item.get("evidence_refs")
+    return (
+        item.get("type") == expected_type
+        and keys.issubset(item)
+        and isinstance(refs, list)
+        and bool(refs)
+        and all(isinstance(reference, str) and reference for reference in refs)
+    )
+
+
+def _has_client_projection_assertion(projection: Any) -> bool:
+    return bool(projection.facts or projection.official_reasons or projection.risk_factors)
 
 
 def _delivery_id_from_token_id(token_id: UUID) -> str:
@@ -305,10 +593,59 @@ def _delivery_id_from_token_id(token_id: UUID) -> str:
     return f"dl_{token_id.hex}"
 
 
+async def _require_unrevoked_receipt_token(
+    session: Any, *, receipt: DeliveryReceipt, token_hash: bytes
+) -> DeliveryToken:
+    """Replays ignore TTL/current-result changes, but never override explicit revocation."""
+
+    token_id = _token_uuid_from_delivery_id(receipt.delivery_id)
+    delivery = cast(
+        DeliveryToken | None,
+        await session.scalar(
+            select(DeliveryToken).where(
+                DeliveryToken.id == token_id,
+                DeliveryToken.organization_id == receipt.organization_id,
+                DeliveryToken.subject_id == receipt.subject_id,
+                DeliveryToken.explanation_id == receipt.explanation_id,
+                DeliveryToken.decision_id == receipt.decision_id,
+                DeliveryToken.projection_id == receipt.projection_id,
+                DeliveryToken.rule_version == receipt.rule_version,
+                DeliveryToken.token_hash == token_hash,
+            )
+        ),
+    )
+    if delivery is None or delivery.revoked_at is not None:
+        raise DeliveryConflict("the accepted receipt's delivery token is unavailable or revoked")
+    return delivery
+
+
+def _token_uuid_from_delivery_id(delivery_id: str) -> UUID:
+    if not delivery_id.startswith("dl_") or len(delivery_id) != 35:
+        raise DeliveryConflict("delivery_id does not identify a persisted delivery token")
+    try:
+        token_id = UUID(hex=delivery_id[3:])
+    except ValueError as exc:
+        raise DeliveryConflict("delivery_id does not identify a persisted delivery token") from exc
+    if _delivery_id_from_token_id(token_id) != delivery_id:
+        raise DeliveryConflict("delivery_id is not in its canonical form")
+    return token_id
+
+
 def _delivery_business_body(payload: dict[str, object]) -> dict[str, object]:
     """Keep the bearer delivery token outside the stable business fingerprint."""
 
     return {key: value for key, value in payload.items() if key != "delivery_token"}
+
+
+def _delivery_idempotency_body(
+    payload: dict[str, object], *, token_hash: bytes
+) -> dict[str, object]:
+    """Bind transport-key fingerprints to the token without storing its bearer value."""
+
+    return {
+        **_delivery_business_body(payload),
+        "delivery_token_sha256": token_hash.hex(),
+    }
 
 
 def _required_string(payload: dict[str, object], key: str, *, maximum: int) -> str:
@@ -350,6 +687,12 @@ def _aware(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("delivery timestamps must be timezone-aware")
     return value.astimezone(UTC)
+
+
+def _delivery_expired(received_at: datetime, expires_at: datetime) -> bool:
+    """The first receipt expires at the inclusive UTC expiry boundary."""
+
+    return _aware(received_at) >= _aware(expires_at)
 
 
 def _receipt_result(receipt: DeliveryReceipt, *, duplicate: bool) -> DeliveryReceiptResult:
