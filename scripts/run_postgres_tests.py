@@ -9,19 +9,28 @@ from uuid import uuid4
 
 import psycopg
 from psycopg import sql
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 
 
-def _admin_connection(url) -> psycopg.Connection:
+def _admin_connection(url: URL) -> psycopg.Connection:
     sync_url = url.set(drivername="postgresql")
     return psycopg.connect(sync_url.render_as_string(hide_password=False), autocommit=True)
 
 
 def _ensure_roles(connection: psycopg.Connection, database_name: str) -> list[str]:
     group_roles = {
-        "creditshield_api": "NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS",
-        "creditshield_worker": "NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS",
-        "creditshield_migrator": "NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS",
+        "creditshield_api": (
+            "NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        ),
+        "creditshield_worker": (
+            "NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        ),
+        "creditshield_migrator": (
+            "NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS"
+        ),
+        "creditshield_key_admin": (
+            "NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        ),
     }
     passwords = {
         "creditshield_api_login": os.getenv("CREDITSHIELD_API_DB_PASSWORD", "local-api-test-only"),
@@ -31,11 +40,15 @@ def _ensure_roles(connection: psycopg.Connection, database_name: str) -> list[st
         "creditshield_migrator_login": os.getenv(
             "CREDITSHIELD_MIGRATION_DB_PASSWORD", "local-migration-test-only"
         ),
+        "creditshield_key_admin_login": os.getenv(
+            "CREDITSHIELD_KEY_ADMIN_DB_PASSWORD", "local-key-admin-test-only"
+        ),
     }
-    memberships = {
+    membership_by_login = {
         "creditshield_api_login": "creditshield_api",
         "creditshield_worker_login": "creditshield_worker",
         "creditshield_migrator_login": "creditshield_migrator",
+        "creditshield_key_admin_login": "creditshield_key_admin",
     }
 
     # PostgreSQL roles are cluster-wide, not scoped to the disposable test
@@ -51,7 +64,7 @@ def _ensure_roles(connection: psycopg.Connection, database_name: str) -> list[st
         if set(existing_roles) != set(required_roles):
             raise RuntimeError(
                 "refusing to reuse a partial PostgreSQL application role set; "
-                "provide all six expected roles or use a fresh disposable cluster"
+                "provide all eight expected roles or use a fresh disposable cluster"
             )
         role_rows = connection.execute(
             "SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, "
@@ -63,16 +76,18 @@ def _ensure_roles(connection: psycopg.Connection, database_name: str) -> list[st
             "creditshield_api": (False, False, False, False, True, False, False),
             "creditshield_worker": (False, False, False, False, True, False, False),
             "creditshield_migrator": (False, False, False, False, True, True, False),
+            "creditshield_key_admin": (False, False, False, False, True, False, False),
             "creditshield_api_login": (True, False, False, False, False, False, False),
             "creditshield_worker_login": (True, False, False, False, False, False, False),
             "creditshield_migrator_login": (True, False, False, False, False, False, False),
+            "creditshield_key_admin_login": (True, False, False, False, False, False, False),
         }
         actual_attributes = {row[0]: tuple(row[1:]) for row in role_rows}
         if actual_attributes != expected_attributes:
             raise RuntimeError(
                 "refusing to reuse PostgreSQL roles with unexpected security attributes"
             )
-        memberships = connection.execute(
+        actual_memberships = connection.execute(
             "SELECT member.rolname, granted.rolname, m.admin_option, "
             "m.inherit_option, m.set_option "
             "FROM pg_auth_members m "
@@ -84,10 +99,11 @@ def _ensure_roles(connection: psycopg.Connection, database_name: str) -> list[st
         ).fetchall()
         expected_memberships = [
             ("creditshield_api_login", "creditshield_api", False, False, True),
+            ("creditshield_key_admin_login", "creditshield_key_admin", False, False, True),
             ("creditshield_migrator_login", "creditshield_migrator", False, False, True),
             ("creditshield_worker_login", "creditshield_worker", False, False, True),
         ]
-        if memberships != expected_memberships:
+        if actual_memberships != expected_memberships:
             raise RuntimeError("refusing to reuse PostgreSQL roles with unexpected memberships")
         if not all(
             os.getenv(name)
@@ -95,15 +111,16 @@ def _ensure_roles(connection: psycopg.Connection, database_name: str) -> list[st
                 "CREDITSHIELD_API_DB_PASSWORD",
                 "CREDITSHIELD_WORKER_DB_PASSWORD",
                 "CREDITSHIELD_MIGRATION_DB_PASSWORD",
+                "CREDITSHIELD_KEY_ADMIN_DB_PASSWORD",
             )
         ):
             raise RuntimeError(
-                "reusing PostgreSQL roles requires all three matching login passwords"
+                "reusing PostgreSQL roles requires all four matching login passwords"
             )
         connection.execute(
             sql.SQL(
                 "GRANT CONNECT ON DATABASE {} TO creditshield_api, creditshield_worker, "
-                "creditshield_migrator"
+                "creditshield_migrator, creditshield_key_admin"
             ).format(sql.Identifier(database_name))
         )
         connection.execute(
@@ -139,20 +156,20 @@ def _ensure_roles(connection: psycopg.Connection, database_name: str) -> list[st
             connection.execute(
                 sql.SQL(
                     "CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
-                    "NOCREATEROLE NOBYPASSRLS PASSWORD {}"
+                    "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}"
                 ).format(sql.Identifier(login_name), sql.Literal(password))
             )
             created_roles.append(login_name)
             connection.execute(
                 sql.SQL("GRANT {} TO {} WITH INHERIT FALSE, SET TRUE").format(
-                    sql.Identifier(memberships[login_name]), sql.Identifier(login_name)
+                    sql.Identifier(membership_by_login[login_name]), sql.Identifier(login_name)
                 )
             )
 
         connection.execute(
             sql.SQL(
                 "GRANT CONNECT ON DATABASE {} TO creditshield_api, creditshield_worker, "
-                "creditshield_migrator"
+                "creditshield_migrator, creditshield_key_admin"
             ).format(sql.Identifier(database_name))
         )
         connection.execute(
@@ -230,6 +247,9 @@ def main() -> int:
             "creditshield_migrator_login": os.getenv(
                 "CREDITSHIELD_MIGRATION_DB_PASSWORD", "local-migration-test-only"
             ),
+            "creditshield_key_admin_login": os.getenv(
+                "CREDITSHIELD_KEY_ADMIN_DB_PASSWORD", "local-key-admin-test-only"
+            ),
         }
         env = os.environ.copy()
         env["CREDITSHIELD_TEST_DATABASE_URL"] = database_admin_url.set(
@@ -249,6 +269,11 @@ def main() -> int:
             drivername="postgresql+psycopg",
             username="creditshield_migrator_login",
             password=passwords["creditshield_migrator_login"],
+        ).render_as_string(hide_password=False)
+        env["CREDITSHIELD_KEY_ADMIN_DATABASE_URL"] = database_admin_url.set(
+            drivername="postgresql+psycopg",
+            username="creditshield_key_admin_login",
+            password=passwords["creditshield_key_admin_login"],
         ).render_as_string(hide_password=False)
         os.environ.update(
             {key: value for key, value in env.items() if key.startswith("CREDITSHIELD_")}

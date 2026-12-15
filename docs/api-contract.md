@@ -4,7 +4,7 @@
 
 [`contracts/openapi.json`](../contracts/openapi.json) — машинно-читаемый OpenAPI 3.1 design contract. Он генерируется из строгих Pydantic transport schemas командой `uv run --frozen python scripts/generate_openapi.py`; проверка актуальности — `make test-contract`. Рядом находятся синтетические fixtures в [`contracts/examples/`](../contracts/examples/) и самостоятельные JSON Schema внешних событий в [`contracts/events/`](../contracts/events/).
 
-**Важно:** в текущей реализации P1 включены только `GET /health/live` и `GET /health/ready`. Все маршруты `/v1/*` пока `contract-only`: наличие в OpenAPI не означает, что runtime уже исполняет операцию. Не используйте эти маршруты с реальными клиентскими данными до завершения соответствующих этапов API/БД и приёмки.
+**Важно:** локальный ASGI runtime уже монтирует операции `/v1/*`, но часть из них имеет только ограниченное fail-closed поведение. OpenAPI использует `x-creditshield-runtime-status`: `implemented` — доступный runtime-путь; `partial` — путь активен, но безопасно ограничен до завершения зависимостей; `contract-only` — операция не подключена. Наличие маршрута не означает готовность сквозного процесса или разрешение на реальные данные. До закрытия соответствующих acceptance ID используйте только синтетические записи и локальные тестовые credentials.
 
 ## Базовые правила доверия
 
@@ -17,22 +17,22 @@
 
 ## REST operations
 
-| Метод и путь | Успех | Назначение |
+| Метод и путь | Runtime | Фактическое поведение сейчас |
 |---|---:|---|
-| `POST /v1/decision-contexts` | `201` | Регистрация неизменяемого доверенного контекста |
-| `POST /v1/decisions` | `201` | Регистрация состоявшегося отказа и первого неизменяемого snapshot |
-| `POST /v1/decisions/{decision_id}/revisions` | `201` | Новая корректирующая revision с optimistic version |
-| `POST /v1/decisions/{decision_id}/explanations` | `202` | Поставить explanation job для текущей revision |
-| `GET /v1/explanations/{explanation_id}` | `200` | Прочитать состояние и свежую разрешённую проекцию |
-| `POST /v1/explanations/{explanation_id}/delivery-receipts` | `201` / `200` | Подтвердить `CLIENT_DISPLAYED`; `200` — точный business repeat |
-| `POST /v1/explanations/{explanation_id}/questions` | `201` / `200` | Создать диалог с первым сообщением / продолжить его |
-| `GET /v1/dialogs/{dialog_id}` | `200` | Прочитать историю с текущей фильтрацией прав |
-| `POST /v1/explanations/{explanation_id}/scenarios` | `200` | Условный пересчёт разрешённого набора изменений |
-| `POST /v1/explanations/{explanation_id}/reviews` | `201` | Зарегистрировать несогласие с данными или объяснением |
-| `GET /v1/reviews/{review_id}` | `200` | Прочитать последний подтверждённый статус и историю обращения |
-| `POST /v1/reviews/{review_id}/events` | `200` | Принять доверенное банковское событие или reconciliation |
+| `POST /v1/decision-contexts` | implemented | Регистрирует неизменяемый доверенный контекст |
+| `POST /v1/decisions` | implemented | Регистрирует состоявшееся решение банка и первый snapshot |
+| `POST /v1/decisions/{decision_id}/revisions` | implemented | Добавляет корректирующую revision с optimistic version |
+| `POST /v1/decisions/{decision_id}/explanations` | implemented | Ставит job для текущей revision; deterministic Core worker обрабатывает job в polling mode |
+| `GET /v1/explanations/{explanation_id}` | partial | Читает состояние и заново применяет текущую disclosure policy к typed revision-bound projection; VERIFIED/FACTS_ONLY доступны только при complete bank evidence/catalog, иначе neutral LIMITED |
+| `POST /v1/explanations/{explanation_id}/delivery-receipts` | partial | Записывает receipt только для ранее выданного токена; production token issuer отсутствует, metering DISABLED |
+| `POST /v1/explanations/{explanation_id}/questions` | partial | Добавляет вопрос только в существующий действующий диалог; ответ `UNAVAILABLE` |
+| `GET /v1/dialogs/{dialog_id}` | implemented | Читает историю с повторной фильтрацией по текущим правам |
+| `POST /v1/explanations/{explanation_id}/scenarios` | partial | Fail-closed: сценарный пересчёт пока не поддержан |
+| `POST /v1/explanations/{explanation_id}/reviews` | implemented | Создаёт обращение в состоянии `CREATED` |
+| `GET /v1/reviews/{review_id}` | implemented | Читает последнее сохранённое состояние и append-only историю |
+| `POST /v1/reviews/{review_id}/events` | partial | Fail-closed 503 до утверждения банковской callback authority и state-transition matrix |
 
-Точные имена полей, типы, обязательность, operation IDs, permissions, headers и примеры находятся в OpenAPI. В нём каждая `/v1/*` операция помечена `x-creditshield-runtime-status: contract-only` до реализации.
+Точные имена полей, типы, обязательность, operation IDs, permissions, headers и примеры находятся в OpenAPI. Статус каждой операции синхронизируется с текущим ASGI composition root при генерации контракта.
 
 ## Заголовки и версии
 
@@ -96,7 +96,7 @@ H(["op-v1", schema_version, operation, target, body, context_ref,
 
 В `askExplanationQuestion` `expected_dialog_version` извлекается из JSON body в отдельную позицию fingerprint; `dialog_id` остаётся в business body. В `createDeliveryReceipt` из business body исключается только секретный `delivery_token`; остальные поля квитанции остаются семантическими. `Decision-Context-Id` преобразуется в `context_ref`, а не дублируется в `semantic_params`. Во всех текущих v1 операциях нет дополнительных query/semantic headers, поэтому `semantic_params=null`. Новые влияющие query/headers требуют изменения contract revision и новых hash vectors до включения маршрута.
 
-Нормативный примитивный vector из ТЗ: лексемы `0.94`, `0.940` и `9.4e-1` нормализуются в bytes hex `302e3934`, SHA-256 `119e73caef7730ccc4c080b14f716ece0b91fddf01b5b6bac2a57f54d3465157`. Это проверка десятичного примитива, а не доказательство полной совместимости канонизатора. Реализация cross-language vectors и raw-body parser остаётся отдельной технической задачей до включения изменяющих `/v1` endpoints.
+Нормативный примитивный vector из ТЗ: лексемы `0.94`, `0.940` и `9.4e-1` нормализуются в bytes hex `302e3934`, SHA-256 `119e73caef7730ccc4c080b14f716ece0b91fddf01b5b6bac2a57f54d3465157`. Python Core реализует лексемно-сохраняющий parser и канонизатор в `creditshield.domain.canonical_json`; decision create/revision маршруты разбирают исходное HTTP body через этот parser до вычисления `data_hash`. Локальные unit/contract tests проверяют десятичные reference vectors и отклонение повторных ключей, невалидных чисел и Unicode surrogate. Независимая реализация и совместимость с другим языком (например, server-side JavaScript) ещё не подтверждены; примитивный vector сам по себе такого подтверждения не даёт.
 
 ## Idempotency и повтор после потери ответа (R02)
 
@@ -159,9 +159,13 @@ H(["op-v1", schema_version, operation, target, body, context_ref,
 
 ## Dialog, scenario and review
 
+Пункты ниже описывают целевой v1 контракт. Для фактически доступного поведения приоритет имеет таблица Runtime в начале документа: неполный путь может намеренно возвращать безопасное ограниченное состояние, даже если его целевая схема описывает полный workflow. Сейчас первый вопрос не создаёт новый dialog: вопрос принимается только для существующего активного dialog и возвращает `UNAVAILABLE`; сценарный endpoint отклоняет запрос как `SCENARIO_UNSUPPORTED`; callback review events возвращает 503 до утверждения банковской authority/state-transition matrix. `createReview` и `getReview` доступны, при этом создание review транзакционно добавляет внутреннее событие `review.created` в outbox. Worker обрабатывает explanation jobs через deterministic Core; outbox dispatcher пока не подключён к worker process и external sink не настроен.
+
 - Вопрос — только свободный текст или typed intent (`REASON`, `CALCULATION`, `ACTIONS`, `DISPUTED_DATA`) через `oneOf`. Ответ содержит `intent_source=local_llm` только при принятом структурированном плане локальной Qwen; резервный template path возвращает `intent_source=template`. `answer_status=ANSWERED` требует непустой `answer` и пустой `available_topics`; `TOPICS_SUGGESTED` требует непустой список тем и `answer=null`; `UNAVAILABLE` не содержит ни ответа, ни списка тем. Первый вопрос атомарно создаёт dialog и первое сообщение (`201`); продолжение требует пару `dialog_id + expected_dialog_version` и возвращает `200`. R02 replay проверяется прежде чем optimistic version. Новые сообщения по superseded revision запрещены; история может читаться с текущей фильтрацией прав. Сообщения не создают новую единицу за решение.
 - Scenario request содержит base revision/version и непустой partial patch. Изменяются только поля, разрешённые profile. Полный pipeline пересчитывается; `status=UNSUPPORTED` требует `code=SCENARIO_UNSUPPORTED`, а `SUPPORTED` не может содержать этот code. Snapshot исходного решения неизменен. Сценарий не является банковским решением или обещанием одобрения.
 - Review создаётся в `CREATED`; это не подтверждает доставку или рассмотрение. `DELIVERED` требует доверенной банковской квитанции/события, `IN_REVIEW` — авторитетного события банка. Бизнес `event_id` отличен от Idempotency-Key. Повтор event_id с тем же содержимым — no-op; изменённое содержимое — `409` и reconciliation. Конкурирующие переходы на одной ожидаемой версии не разрешаются по timestamp; состояние замораживается до авторитетной сверки.
+
+При создании review runtime записывает `review.created` с schema version `creditshield.review-created.v1` и payload только из review/decision/revision IDs и состояния `CREATED`. API role может вставить только этот тип события и получить только сгенерированный `outbox_events.id`; payload/status доступны диспетчеру worker. Запись outbox атомарна с review и начальным review event. Worker выполняет explanation jobs; outbox dispatcher пока не подключён к нему, поэтому review event остаётся pending и не является подтверждением внешней доставки.
 
 ## Errors and retry rules
 

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from creditshield.adapters.config import Settings
+from creditshield.adapters.ops.schema import check_schema_compatibility
 from creditshield.adapters.persistence.credentials import verify_api_key
 from creditshield.domain.canonical_json import canonical_json_text
 
@@ -135,6 +136,64 @@ class SQLAlchemyDatabase:
                     )
         except SQLAlchemyError as exc:
             raise DatabaseUnavailableError("PostgreSQL is unavailable") from exc
+
+    async def check_schema(self) -> None:
+        """Reject an old, partial, or unexpectedly migrated application schema."""
+
+        if self._role != "api":
+            raise RuntimeError(
+                "schema readiness probe is available only on the API database adapter"
+            )
+        try:
+            async with self._engine.begin() as connection:
+                await connection.execute(text("SET LOCAL ROLE creditshield_api"))
+                await check_schema_compatibility(connection)
+        except SQLAlchemyError as exc:
+            raise DatabaseUnavailableError("PostgreSQL schema is unavailable") from exc
+
+    async def check_audit(self) -> None:
+        """Verify the API role can append mandatory audit records."""
+
+        if self._role != "api":
+            raise RuntimeError(
+                "audit readiness probe is available only on the API database adapter"
+            )
+        try:
+            async with self._engine.begin() as connection:
+                await connection.execute(text("SET LOCAL ROLE creditshield_api"))
+                allowed = await connection.scalar(
+                    text(
+                        "SELECT has_table_privilege(current_user, "
+                        "'creditshield.audit_events', 'INSERT')"
+                    )
+                )
+                if allowed is not True:
+                    raise DatabaseUnavailableError("mandatory audit writer is unavailable")
+        except SQLAlchemyError as exc:
+            raise DatabaseUnavailableError("mandatory audit writer is unavailable") from exc
+
+    async def check_policy(self) -> None:
+        """Verify policy read/execute grants without requiring a tenant policy row."""
+
+        if self._role != "api":
+            raise RuntimeError(
+                "policy readiness probe is available only on the API database adapter"
+            )
+        try:
+            async with self._engine.begin() as connection:
+                await connection.execute(text("SET LOCAL ROLE creditshield_api"))
+                allowed = await connection.scalar(
+                    text(
+                        "SELECT has_function_privilege(current_user, "
+                        "'creditshield.current_disclosure_policy()', 'EXECUTE') "
+                        "AND has_table_privilege(current_user, "
+                        "'creditshield.disclosure_policies', 'SELECT')"
+                    )
+                )
+                if allowed is not True:
+                    raise DatabaseUnavailableError("disclosure policy reader is unavailable")
+        except SQLAlchemyError as exc:
+            raise DatabaseUnavailableError("disclosure policy reader is unavailable") from exc
 
     async def close(self) -> None:
         await self._engine.dispose()

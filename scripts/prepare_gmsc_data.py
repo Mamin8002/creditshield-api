@@ -1,10 +1,12 @@
-"""Build hash-bound GMSC staging packs after all external admission gates pass.
+"""Build hash-bound GMSC staging packs after local admission and access gates pass.
 
 This utility reads the approved training member, data dictionary and the
 header of cs-test.csv. Its private directories and file modes are defense in
 depth only: they do not establish physical preparation/training/evaluator
 trust-zone isolation. Run it only as the separately provisioned preparation
-identity after BLK-004, BLK-005 and BLK-011 have been independently verified.
+identity after local source/terms admission (BLK-004), physical isolation evidence
+(BLK-005), and explicit authorization to proceed. Model Owner approval applies to
+the first accepted model, not to each experiment.
 """
 
 from __future__ import annotations
@@ -194,8 +196,8 @@ def _profile(frame: pd.DataFrame, split: GroupedSplitResult) -> dict[str, object
 
 def prepare(archive_path: Path, data_root: Path) -> dict[str, object]:
     # This gate runs before even the first ZIP member is opened. A user/project
-    # authorization alone cannot replace Data Owner, Security Owner or Model
-    # Owner approval recorded in the frozen plan.
+    # authorization alone cannot replace confirmed source/terms and physical
+    # isolation evidence. Model Owner approves the first accepted model, not each run.
     require_gmsc_payload_access(load_plan())
     # Optional data-science dependencies are imported only after the access gate.
     import pandas as pd

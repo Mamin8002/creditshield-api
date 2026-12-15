@@ -277,6 +277,18 @@ def _validate_access_evidence(
     return evidence
 
 
+def _validate_output_directory(output: Path) -> None:
+    """Require a fresh private directory so a run cannot overwrite prior evidence."""
+
+    if output.is_symlink() or not output.is_dir():
+        raise ValueError("the output path must be a pre-created private directory")
+    output_stat = output.stat()
+    if stat.S_IMODE(output_stat.st_mode) != 0o700 or output_stat.st_uid != os.getuid():
+        raise PermissionError("training output directory must be private (0700)")
+    if next(output.iterdir(), None) is not None:
+        raise FileExistsError("training output directory must be empty for a new immutable run")
+
+
 def _canonical_json(payload: object) -> bytes:
     return json.dumps(
         payload,
@@ -894,11 +906,7 @@ def run_development_cv(
         raise ValueError("training accepts only the fixed /split_manifest.json mount")
     if access_evidence != DEFAULT_ACCESS_EVIDENCE:
         raise ValueError("training accepts only the fixed /access-evidence.json mount")
-    if output.is_symlink() or not output.is_dir():
-        raise ValueError("the output path must be a pre-created private directory")
-    output_stat = output.stat()
-    if stat.S_IMODE(output_stat.st_mode) != 0o700 or output_stat.st_uid != os.getuid():
-        raise PermissionError("training output directory must be private (0700)")
+    _validate_output_directory(output)
 
     # Negative access checks: the training namespace must not contain any
     # calibration, raw source, or locked-final path/mount.

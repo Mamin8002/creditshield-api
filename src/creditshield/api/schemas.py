@@ -81,6 +81,66 @@ class BankReasonReference(StrictTransportModel):
     code: Annotated[str, StringConstraints(min_length=1, max_length=96)]
     catalog_version: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     source_record_ref: Annotated[str, StringConstraints(min_length=1, max_length=160)]
+    title: Annotated[str, StringConstraints(min_length=1, max_length=240)] | None = None
+    explanation: Annotated[str, StringConstraints(min_length=1, max_length=2000)] | None = None
+    observed_at: AwareDatetime | None = Field(default=None, strict=False)
+    resource_version: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+    permission_id: Annotated[str, StringConstraints(min_length=1, max_length=80)] | None = None
+
+    @model_validator(mode="after")
+    def validate_disclosure_metadata(self) -> BankReasonReference:
+        values = (
+            self.title,
+            self.explanation,
+            self.observed_at,
+            self.resource_version,
+            self.permission_id,
+        )
+        if any(value is not None for value in values) and any(
+            value is None or (isinstance(value, str) and not value.strip()) for value in values
+        ):
+            raise ValueError("official reason disclosure metadata must be complete and non-empty")
+        if self.title is not None and not self.title.strip():
+            raise ValueError("official reason title must not be empty")
+        if self.explanation is not None and not self.explanation.strip():
+            raise ValueError("official reason explanation must not be empty")
+        return self
+
+
+class FeatureEvidenceReference(StrictTransportModel):
+    """Opaque bank provenance for one exact feature field; contains no feature value."""
+
+    field: FeatureName
+    source_ref: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    observed_at: AwareDatetime = Field(strict=False)
+    resource_version: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    permission_id: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+    catalog_version: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = None
+    title: Annotated[str, StringConstraints(min_length=1, max_length=240)] | None = None
+    explanation: Annotated[str, StringConstraints(min_length=1, max_length=2000)] | None = None
+    unit: Literal["percent"] | None = None
+
+    @model_validator(mode="after")
+    def validate_disclosure_metadata(self) -> FeatureEvidenceReference:
+        values = (self.catalog_version, self.title, self.explanation)
+        if any(value is not None for value in values) and any(
+            value is None or (isinstance(value, str) and not value.strip()) for value in values
+        ):
+            raise ValueError(
+                "feature disclosure metadata requires catalog_version, title and explanation"
+            )
+        if self.unit is not None and self.catalog_version is None:
+            raise ValueError("feature unit requires complete disclosure metadata")
+        if self.title is not None and not self.title.strip():
+            raise ValueError("feature title must not be empty")
+        if self.explanation is not None and not self.explanation.strip():
+            raise ValueError("feature explanation must not be empty")
+        if self.unit == "percent" and self.field not in {
+            "DebtRatio",
+            "RevolvingUtilizationOfUnsecuredLines",
+        }:
+            raise ValueError("percent is only supported for ratio feature fields")
+        return self
 
 
 class AdditionalAmount(StrictTransportModel):
@@ -102,10 +162,32 @@ class TrustedDecisionMetadata(StrictTransportModel):
     decision_at: AwareDatetime | None = Field(
         default=None,
         description="Bank decision time. Never inferred from CreditShield received_at.",
+        strict=False,
     )
     source_system: Annotated[str, StringConstraints(min_length=1, max_length=96)]
     official_reason_refs: list[BankReasonReference] = Field(default_factory=list, max_length=64)
     additional_amounts: list[AdditionalAmount] = Field(default_factory=list, max_length=64)
+    feature_evidence: list[FeatureEvidenceReference] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def validate_feature_evidence(self) -> TrustedDecisionMetadata:
+        fields = [item.field for item in self.feature_evidence]
+        if len(fields) != len(set(fields)):
+            raise ValueError("feature_evidence must not contain duplicate fields")
+        reason_codes = [item.code for item in self.official_reason_refs]
+        reason_refs = [item.source_record_ref for item in self.official_reason_refs]
+        if len(reason_codes) != len(set(reason_codes)) or len(reason_refs) != len(set(reason_refs)):
+            raise ValueError(
+                "official_reason_refs must not contain duplicate codes or source references"
+            )
+        display_catalog_versions = {
+            item.catalog_version for item in self.feature_evidence if item.title is not None
+        } | {item.catalog_version for item in self.official_reason_refs if item.title is not None}
+        if len(display_catalog_versions) > 1:
+            raise ValueError(
+                "displayable features and official reasons must use one catalog_version"
+            )
+        return self
 
 
 class DecisionContextCreateRequest(StrictTransportModel):
@@ -140,7 +222,7 @@ class DecisionContextCreateRequest(StrictTransportModel):
 class DecisionContextCreateResponse(StrictTransportModel):
     id: OpaqueId
     schema_version: Literal["decision-context.v1"]
-    context_version: Literal[1]
+    context_version: Annotated[StrictInt, Field(ge=1)]
     data_hash: Sha256
     target_operation: Literal["REGISTER_DECISION", "REVISE_DECISION"]
     subject_binding_status: Literal["VERIFIED", "UNVERIFIED"]
@@ -316,8 +398,8 @@ class DeliveryEnvelope(StrictTransportModel):
     result_version: Annotated[StrictInt, Field(ge=1)]
     projection_id: OpaqueId
     rule_version: Annotated[str, StringConstraints(min_length=1, max_length=96)]
-    issued_at: AwareDatetime
-    expires_at: AwareDatetime
+    issued_at: AwareDatetime = Field(strict=False)
+    expires_at: AwareDatetime = Field(strict=False)
 
     @model_validator(mode="after")
     def validate_token_window(self) -> DeliveryEnvelope:
@@ -399,10 +481,10 @@ class DeliveryReceiptRequest(StrictTransportModel):
     result_version: Annotated[StrictInt, Field(ge=1)]
     projection_id: OpaqueId
     rule_version: Annotated[str, StringConstraints(min_length=1, max_length=96)]
-    issued_at: AwareDatetime
-    expires_at: AwareDatetime
+    issued_at: AwareDatetime = Field(strict=False)
+    expires_at: AwareDatetime = Field(strict=False)
     event: Literal["CLIENT_DISPLAYED"]
-    displayed_at: AwareDatetime
+    displayed_at: AwareDatetime = Field(strict=False)
 
     @model_validator(mode="after")
     def validate_token_window(self) -> DeliveryReceiptRequest:
@@ -585,7 +667,7 @@ class ReviewEventRequest(StrictTransportModel):
     event_id: OpaqueId
     event_version: Annotated[StrictInt, Field(ge=1)]
     expected_state_version: Annotated[StrictInt, Field(ge=1)]
-    occurred_at: AwareDatetime
+    occurred_at: AwareDatetime = Field(strict=False)
     event_type: Literal["STATE_CHANGED", "RECONCILIATION_CONFIRMED"]
     target_state: (
         Literal[

@@ -1,8 +1,9 @@
 """Metadata-only audit adapter for the approved GiveMeSomeCredit ZIP archive.
 
 This command hashes the ZIP bytes and inspects the central directory. It does
-not extract or read any CSV/XLS member and does not satisfy the signed data
-admission requirement (BLK-004).
+not extract or read any CSV/XLS member and does not establish the recorded
+source, confirmed terms-of-use or physical isolation required for local research
+(BLK-004/005).
 """
 
 from __future__ import annotations
@@ -142,8 +143,9 @@ def main() -> int:
     payload = {"status": "ARCHIVE_METADATA_VERIFIED", **asdict(result)}
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     print(
-        "Admission status: BLOCKED — a data-owner-signed admission manifest and trusted signer "
-        "policy are still required (BLK-004). No member payload was read.",
+        "Admission status: BLOCKED for local research until source provenance, confirmed "
+        "terms-of-use (BLK-004) and physical isolation (BLK-005) are evidenced. A signed "
+        "Data Owner manifest is a production-only requirement. No member payload was read.",
         file=sys.stderr,
     )
     return 0

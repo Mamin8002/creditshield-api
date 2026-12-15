@@ -1,7 +1,7 @@
 {
   "plan_id": "creditshield-gmsc-risk-v1",
-  "plan_version": 1,
-  "status": "DRAFT_PENDING_MODEL_OWNER_APPROVAL",
+  "plan_version": 2,
+  "status": "PAUSED_BY_USER_PENDING_SOURCE_TERMS_AND_ISOLATION",
   "created_at": "2026-12-14",
   "technical_specification": "1.0-prep",
   "acceptance_ids": [
@@ -17,15 +17,15 @@
     "SUP-005"
   ],
   "approval": {
-    "model_owner": "PENDING_EXTERNAL_MODEL_OWNER",
+    "model_owner": "PENDING_FIRST_ACCEPTED_MODEL",
     "model_owner_approval_ref": null,
     "project_owner_authorization": {
-      "status": "APPROVED_BY_USER",
+      "status": "NOT_AUTHORIZED_USER_PAUSE",
       "scope": "LOCAL_HACKATHON_RESEARCH_ONLY",
-      "evidence_ref": "user-confirmed-hackathon-data-permission-2026-12-14",
+      "evidence_ref": null,
       "commercial_use": false,
       "bank_decision_use": false,
-      "locked_final_evaluation": "USER_AUTHORIZED_ONE_TIME_AFTER_FREEZE"
+      "locked_final_evaluation": "NOT_AUTHORIZED_USER_PAUSE"
     },
     "data_owner_admission_manifest_sha256": null,
     "security_owner_acl_evidence_ref": null,
@@ -51,11 +51,35 @@
   },
   "data_policy": {
     "source_archive_sha256": "e7fab05b971f058cbf73df3839bae2e16ae366de41c142c55064344c0b9ccac8",
+    "source_archive_bytes": 5408918,
+    "source_archive_total_uncompressed_bytes": 14470368,
+    "source_archive_members": [
+      {
+        "name": "Data Dictionary.xls",
+        "compressed_bytes": 2164,
+        "uncompressed_bytes": 14848
+      },
+      {
+        "name": "cs-test.csv",
+        "compressed_bytes": 1880528,
+        "uncompressed_bytes": 4983329
+      },
+      {
+        "name": "cs-training.csv",
+        "compressed_bytes": 2791369,
+        "uncompressed_bytes": 7564965
+      },
+      {
+        "name": "sampleEntry.csv",
+        "compressed_bytes": 734251,
+        "uncompressed_bytes": 1907226
+      }
+    ],
     "training_member": "cs-training.csv",
     "inference_only_member": "cs-test.csv",
     "dictionary_member": "Data Dictionary.xls",
     "submission_example_member": "sampleEntry.csv",
-    "payload_access_status": "BLOCKED_BY_BLK_004_AND_BLK_005",
+    "payload_access_status": "BLOCKED_PENDING_SOURCE_TERMS_AND_ISOLATION",
     "permitted_now": [
       "archive SHA-256 and ZIP central-directory metadata",
       "synthetic fixtures for tests",
@@ -66,9 +90,39 @@
       "describing the model as a probability of bank rejection or an official refusal reason",
       "training or tuning on the locked final split",
       "using cs-test.csv for fitting, calibration or quality metrics",
-      "changing the frozen plan or selecting a runner-up after locked-final results"
+      "changing the frozen plan or selecting a runner-up after locked-final results",
+      "reading or extracting any GiveMeSomeCredit ZIP member payload",
+      "training, hyperparameter search, tuning, calibration, or any real-data experiment",
+      "opening, mounting, reading, or evaluating locked-final labels"
     ],
-    "cs_test_policy": "schema and inference only after admission; never fit preprocessing or compute quality metrics"
+    "cs_test_policy": "schema and inference only after admission; never fit preprocessing or compute quality metrics",
+    "source_provenance": {
+      "source_record": null,
+      "source_record_status": "NOT_RECORDED",
+      "note": "The exact source/reference must be recorded before local research; archive payload remains unopened."
+    },
+    "terms_of_use": {
+      "status": "UNCONFIRMED",
+      "evidence_ref": null,
+      "evidence_path": null,
+      "terms_document_url": "https://www.kaggle.com/terms",
+      "scope": "LOCAL_RESEARCH_ONLY",
+      "permitted_purposes": [
+        "LOCAL_RESEARCH",
+        "MODEL_TRAINING",
+        "HYPERPARAMETER_SEARCH",
+        "CALIBRATION"
+      ],
+      "purpose_statement": "Local research and model development on the GiveMeSomeCredit training member",
+      "note": "Local research requires confirmed terms-of-use; this is not yet confirmed."
+    },
+    "physical_isolation": {
+      "status": "NOT_VERIFIED",
+      "evidence_ref": null,
+      "note": "Requires actual ACL/mount/credential negative-test evidence from the target environment; declarations alone do not count.",
+      "target_environment_id": null,
+      "negative_test_evidence_ref": null
+    }
   },
   "split": {
     "ratios": {
@@ -113,9 +167,15 @@
       "tuning_trials": 20,
       "search_space": {
         "C": "log-uniform [0.0001, 100]",
-        "penalty": ["l2"],
-        "class_weight": [null],
-        "solver": ["lbfgs"]
+        "penalty": [
+          "l2"
+        ],
+        "class_weight": [
+          null
+        ],
+        "solver": [
+          "lbfgs"
+        ]
       }
     },
     {
@@ -129,7 +189,9 @@
         "l2_leaf_reg": "log-uniform [1, 20]",
         "random_strength": "uniform [0, 1]",
         "rsm": "uniform [0.7, 1.0]",
-        "auto_class_weights": [null]
+        "auto_class_weights": [
+          null
+        ]
       }
     },
     {
@@ -147,7 +209,9 @@
         "feature_fraction": "uniform [0.7, 1.0]",
         "bagging_fraction": "uniform [0.7, 1.0]",
         "max_bin": 63,
-        "class_weight": [null]
+        "class_weight": [
+          null
+        ]
       }
     },
     {
@@ -180,7 +244,9 @@
         "min_samples_leaf": "integer [2, 10]",
         "outer_bags_fixed": 1,
         "max_rounds_fixed": 500,
-        "class_weight": [null],
+        "class_weight": [
+          null
+        ],
         "internal_validation": "disabled",
         "early_stopping_rounds_fixed": 0
       }
@@ -212,7 +278,11 @@
     "fit_scope": "all learned preprocessing is fitted within each training fold only"
   },
   "calibration": {
-    "methods": ["none", "sigmoid_platt", "isotonic"],
+    "methods": [
+      "none",
+      "sigmoid_platt",
+      "isotonic"
+    ],
     "selection_data": "development only, using cross-fitted out-of-fold predictions",
     "selection_metric": "lowest cross-fitted log loss subject to AP decrease <= 0.001, Brier increase <= 0.002, and ECE <= 0.02 versus no calibration",
     "tie_rule": "prefer the simpler method; select a more complex method when log loss improves by at least 0.005, or when log loss is no worse than 0.005 above the current simpler method and Brier improves by at least 0.001",
@@ -286,7 +356,7 @@
   },
   "stability_and_explainability": {
     "attribution_scale": "raw model margin/logit; never claim additive calibrated probabilities for nonlinear calibrators",
-    "additivity_absolute_tolerance": 0.00001,
+    "additivity_absolute_tolerance": 1e-05,
     "maximum_customer_visible_risk_groups": 3,
     "top_group_jaccard_minimum": 0.6,
     "sign_consistency_minimum": 0.8,
@@ -300,8 +370,22 @@
     ]
   },
   "subgroup_analysis": {
-    "age_bins": ["age=0 anomaly", "18-24", "25-34", "35-44", "45-54", "55-64", "65+"],
-    "dependents_bins": ["0", "1", "2", "3+", "missing"],
+    "age_bins": [
+      "age=0 anomaly",
+      "18-24",
+      "25-34",
+      "35-44",
+      "45-54",
+      "55-64",
+      "65+"
+    ],
+    "dependents_bins": [
+      "0",
+      "1",
+      "2",
+      "3+",
+      "missing"
+    ],
     "additional_slices": [
       "MonthlyIncome missing vs observed",
       "MonthlyIncome zero vs positive",
@@ -313,7 +397,15 @@
     "minimum_canonical_groups_for_metric_reporting": 30,
     "small_groups": "report as insufficient sample; no inferential or fairness conclusion",
     "multiplicity": "subgroup results are descriptive; no unplanned significance claims or ranking of groups",
-    "metrics": ["rows", "positive prevalence", "AP", "ROC-AUC", "Brier", "Log Loss", "ECE"],
+    "metrics": [
+      "rows",
+      "positive prevalence",
+      "AP",
+      "ROC-AUC",
+      "Brier",
+      "Log Loss",
+      "ECE"
+    ],
     "prohibition": "no subgroup result may be represented as a bank approval or denial rule"
   },
   "resource_budget": {
@@ -331,13 +423,21 @@
     "warmup_rows": 1000,
     "repetitions": 5,
     "threads": 1,
-    "report": ["load time", "p50 latency", "p95 latency", "p99 latency", "rows per second", "peak RSS", "serialized bundle size"]
+    "report": [
+      "load time",
+      "p50 latency",
+      "p95 latency",
+      "p99 latency",
+      "rows per second",
+      "peak RSS",
+      "serialized bundle size"
+    ]
   },
   "independent_evaluation": {
     "evaluator_identity": "separate approved identity/process; not training user or CI identity",
     "access": "read-only locked-final pack only after R07 approval",
     "local_hackathon_preconditions": [
-      "project owner has explicitly authorized one local evaluation after candidate and calibrator freeze",
+      "locked-final remains unauthorized during the current user pause; any later opening requires separate explicit user authorization after freeze",
       "training and tuning processes never mount calibration or locked-final during search",
       "calibration fitting runs only after candidate/calibrator method selection is frozen and has no locked-final mount",
       "independent evaluator runs under a distinct unprivileged UID and process",
@@ -346,11 +446,12 @@
       "any post-evaluation model change requires a new untouched independent set"
     ],
     "preconditions": [
-      "BLK-004 signed archive admission and authorized signer verification passed",
+      "BLK-004 local source record and confirmed terms-of-use evidence passed",
       "BLK-005 physical ACL/mount/credential isolation and negative-read tests passed",
-      "R07 preregistration approval recorded",
+      "R07 criteria and evaluation protocol frozen before experiments",
       "data/split/model/config/dependency hashes frozen",
-      "candidate and calibrator frozen; no outstanding tuning"
+      "candidate and calibrator frozen; no outstanding tuning",
+      "separate evaluator identity and read-only locked-final access are enforced"
     ],
     "receipt_fields": [
       "plan_sha256",
@@ -390,7 +491,7 @@
   "ml_toolchain": {
     "python": ">=3.12,<3.13",
     "dependency_group": "ml",
-      "uv_lock_sha256": "56be3938ed47e1cda71749884a4805d1dc4477e935d64af92cd5c5a42d0e1e0b",
+    "uv_lock_sha256": "56be3938ed47e1cda71749884a4805d1dc4477e935d64af92cd5c5a42d0e1e0b",
     "distributions": {
       "catboost": "1.2.10",
       "interpret": "0.7.8",
@@ -410,11 +511,23 @@
     "training_device": "CPU"
   },
   "current_execution_status": {
-    "training": "BLOCKED_PENDING_BLK_004_005_011",
+    "training": "PAUSED_BY_USER_NOT_AUTHORIZED",
     "hyperparameter_search": "NOT_STARTED",
     "calibration": "NOT_STARTED",
-    "locked_final_evaluation": "NOT_AUTHORIZED_PENDING_BLK_004_005_011_AND_R07",
-    "reason": ["Data Owner signed admission, Security Owner physical isolation evidence, and Model Owner approval are all required before payload access or training"],
+    "locked_final_evaluation": "NOT_AUTHORIZED_USER_PAUSE_AND_LOCKED_FINAL_R07",
+    "reason": [
+      "Current user instruction explicitly pauses all GMSC payload access, training, experiments, and locked-final label access.",
+      "The project continuation instruction is not data-use consent; project_owner_authorization remains NOT_AUTHORIZED_USER_PAUSE with no evidence reference.",
+      "BLK-004 remains open only until exact source is recorded and terms-of-use are confirmed for local research.",
+      "BLK-005 remains open until actual physical ACL/mount/credential isolation evidence is available.",
+      "Model Owner approval is not a precondition for each experiment; the first accepted model requires approval."
+    ],
     "ml_dependencies": "LOCKED_AND_IMPORT_SMOKE_PASSED"
+  },
+  "model_acceptance": {
+    "model_owner_status": "PENDING_FIRST_ACCEPTED_MODEL",
+    "approval_required_for": "the first accepted/activated model only",
+    "approval_not_required_for": "individual local research experiments",
+    "criteria_freeze": "before the first experiment under r6 §5.3"
   }
 }

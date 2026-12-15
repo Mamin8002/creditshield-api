@@ -2,7 +2,7 @@
 
 This guide is for a bank/MFO backend developer integrating with the CreditShield v1 contract. It does not describe a borrower-facing UI.
 
-> **Runtime status:** the `/v1/*` operations below are currently `contract-only`. Only `/health/live` and `/health/ready` are enabled in the P1 runtime. The commands are contract examples for later integration tests; do not send real borrower or production data until the API/database/security stages are implemented and accepted.
+> **Runtime status:** the local explanation path is active end to end. A bank-provided DECLINED decision with complete revision-bound evidence can be processed by the deterministic Core worker and returned by authenticated GET as VERIFIED/FACTS_ONLY after current-policy filtering. Missing provenance returns neutral LIMITED. The worker does not need Qwen/GGUF for this base path. Other operations remain partial: no delivery-token issuer, no dialog provisioning or generated question answer, unsupported scenarios, review callbacks 503 pending bank authority, and no configured external outbox sink. Examples remain synthetic; don't use real borrower data or production credentials before acceptance and owner approvals.
 
 ## 1. Prepare a local client
 
@@ -65,7 +65,7 @@ curl --fail-with-body --include \
   --header "Authorization: Bearer $CREDITSHIELD_SERVICE_TOKEN"
 ```
 
-The `200` response is exactly one status branch (`QUEUED`, `RUNNING`, `SUPERSEDED`, `FAILED`, `COMPLETED` or `LIMITED`). Pending, superseded and failed branches have no projection or delivery. For a final projection, apply its current disclosure and status; do not infer a hidden bank reason from `UNAVAILABLE`.
+The `200` response is exactly one status branch (`QUEUED`, `RUNNING`, `SUPERSEDED`, `FAILED`, `COMPLETED` or `LIMITED`). The worker consumes the job and stores a typed projection bound to the exact decision/revision/version/snapshot hash. GET revalidates the stored envelope and applies the current disclosure policy on every read. Complete approved bank evidence can yield VERIFIED/FACTS_ONLY; old or incomplete evidence, unknown catalog items or revoked permissions yield a neutral LIMITED response. Never infer a hidden bank reason from `UNAVAILABLE` or from a risk-model estimate.
 
 ## 4. Correct a decision without overwriting history
 
@@ -87,7 +87,7 @@ Expected version is optimistic concurrency control. One concurrent correction ca
 
 ## 5. Confirm client display, not merely HTTP delivery
 
-Only when the trusted GET response contains a `delivery` envelope may the bank use that opaque token to confirm its own `CLIENT_DISPLAYED` event. Never expose the token to the borrower, chat history, browser logs, caches, telemetry or general application logs. A receipt is not a bank review state and not proof that the bank started considering an appeal.
+Only when the trusted GET response contains a `delivery` envelope may the bank use that opaque token to confirm its own `CLIENT_DISPLAYED` event. The current runtime does not issue such envelopes/tokens yet, so the receipt endpoint can accept only tokens issued and persisted by a separate approved provisioning path. Never expose the token to the borrower, chat history, browser logs, caches, telemetry or general application logs. A receipt is not a bank review state and not proof that the bank started considering an appeal. Metering remains disabled.
 
 ```bash
 curl --fail-with-body --include \
@@ -100,7 +100,9 @@ curl --fail-with-body --include \
 
 The file is synthetic and its token is not a credential. For a real flow, construct the receipt from the envelope received by the bank server. A new accepted receipt returns `201`; an exact business duplicate returns `200` with the previous `receipt_id`. Observe the audit v6 priority for an occupied transport key conflict before `delivery_id` deduplication. Never treat a GET as a delivery receipt.
 
-For questions, `QuestionResponse.intent_source` is `local_llm` only when the local Qwen returned an accepted structured intent; a safe template fallback uses `template`. Do not report the template path as a successful model invocation.
+The question endpoint currently appends a question only to an existing active dialog and returns `answer_status=UNAVAILABLE`, `answer=null`, `intent_source=template`. No assistant response is generated. Do not report the template path as a successful Qwen invocation. The review callback endpoint returns 503 until the bank confirms the callback identity, event ordering and allowed transition matrix.
+
+Creating a review in `CREATED` also inserts an internal `review.created` event into PostgreSQL outbox in the same transaction as the review and its initial review event. The event uses schema version `creditshield.review-created.v1`; its payload contains only the review, decision and revision IDs plus the `CREATED` state. The API returns the review resource and does not expose outbox contents. The worker currently consumes explanation jobs; the outbox dispatcher is not wired to that process and no sink is configured, so no external callback/event delivery is claimed.
 
 ## 6. Request IDs, machine errors and retries
 

@@ -87,13 +87,18 @@ def test_fresh_role_setup_creates_explicit_noninheriting_memberships(
 
     created_roles = runner._ensure_roles(connection, "disposable_test")
 
-    assert len(created_roles) == 6
+    assert len(created_roles) == 8
+    role_creates = [
+        str(statement) for statement in connection.statements if "CREATE ROLE" in str(statement)
+    ]
+    assert len(role_creates) == 8
+    assert all("NOREPLICATION" in statement for statement in role_creates)
     memberships = [
         str(statement)
         for statement in connection.statements
         if "WITH INHERIT FALSE, SET TRUE" in str(statement)
     ]
-    assert len(memberships) == 3
+    assert len(memberships) == 4
 
 
 def test_nested_alembic_commands_use_the_configured_uv_binary(
@@ -117,20 +122,25 @@ def test_explicit_reuse_validates_roles_and_never_mutates_them(
         "creditshield_api",
         "creditshield_worker",
         "creditshield_migrator",
+        "creditshield_key_admin",
         "creditshield_api_login",
         "creditshield_worker_login",
         "creditshield_migrator_login",
+        "creditshield_key_admin_login",
     }
     role_rows = [
         ("creditshield_api", False, False, False, False, True, False, False),
         ("creditshield_worker", False, False, False, False, True, False, False),
         ("creditshield_migrator", False, False, False, False, True, True, False),
+        ("creditshield_key_admin", False, False, False, False, True, False, False),
         ("creditshield_api_login", True, False, False, False, False, False, False),
         ("creditshield_worker_login", True, False, False, False, False, False, False),
         ("creditshield_migrator_login", True, False, False, False, False, False, False),
+        ("creditshield_key_admin_login", True, False, False, False, False, False, False),
     ]
     memberships = [
         ("creditshield_api_login", "creditshield_api", False, False, True),
+        ("creditshield_key_admin_login", "creditshield_key_admin", False, False, True),
         ("creditshield_migrator_login", "creditshield_migrator", False, False, True),
         ("creditshield_worker_login", "creditshield_worker", False, False, True),
     ]
@@ -139,6 +149,7 @@ def test_explicit_reuse_validates_roles_and_never_mutates_them(
     monkeypatch.setenv("CREDITSHIELD_API_DB_PASSWORD", "api-password")
     monkeypatch.setenv("CREDITSHIELD_WORKER_DB_PASSWORD", "worker-password")
     monkeypatch.setenv("CREDITSHIELD_MIGRATION_DB_PASSWORD", "migration-password")
+    monkeypatch.setenv("CREDITSHIELD_KEY_ADMIN_DB_PASSWORD", "key-admin-password")
 
     created_roles = runner._ensure_roles(connection, "disposable_test")
 
@@ -169,20 +180,25 @@ def test_explicit_reuse_rejects_external_memberships_in_both_directions(
         "creditshield_api",
         "creditshield_worker",
         "creditshield_migrator",
+        "creditshield_key_admin",
         "creditshield_api_login",
         "creditshield_worker_login",
         "creditshield_migrator_login",
+        "creditshield_key_admin_login",
     }
     role_rows = [
         ("creditshield_api", False, False, False, False, True, False, False),
         ("creditshield_worker", False, False, False, False, True, False, False),
         ("creditshield_migrator", False, False, False, False, True, True, False),
+        ("creditshield_key_admin", False, False, False, False, True, False, False),
         ("creditshield_api_login", True, False, False, False, False, False, False),
         ("creditshield_worker_login", True, False, False, False, False, False, False),
         ("creditshield_migrator_login", True, False, False, False, False, False, False),
+        ("creditshield_key_admin_login", True, False, False, False, False, False, False),
     ]
     expected_memberships = [
         ("creditshield_api_login", "creditshield_api", False, False, True),
+        ("creditshield_key_admin_login", "creditshield_key_admin", False, False, True),
         ("creditshield_migrator_login", "creditshield_migrator", False, False, True),
         ("creditshield_worker_login", "creditshield_worker", False, False, True),
     ]
@@ -193,6 +209,7 @@ def test_explicit_reuse_rejects_external_memberships_in_both_directions(
     monkeypatch.setenv("CREDITSHIELD_API_DB_PASSWORD", "api-password")
     monkeypatch.setenv("CREDITSHIELD_WORKER_DB_PASSWORD", "worker-password")
     monkeypatch.setenv("CREDITSHIELD_MIGRATION_DB_PASSWORD", "migration-password")
+    monkeypatch.setenv("CREDITSHIELD_KEY_ADMIN_DB_PASSWORD", "key-admin-password")
 
     with pytest.raises(RuntimeError, match="unexpected memberships"):
         runner._ensure_roles(connection, "disposable_test")
@@ -212,9 +229,11 @@ def test_explicit_reuse_rejects_unexpected_role_attributes(
         "creditshield_api",
         "creditshield_worker",
         "creditshield_migrator",
+        "creditshield_key_admin",
         "creditshield_api_login",
         "creditshield_worker_login",
         "creditshield_migrator_login",
+        "creditshield_key_admin_login",
     }
     bad_rows = [(role, True, True, True, True, True, True, True) for role in sorted(role_names)]
     connection = _RecordingConnection(role_names, bad_rows, [])

@@ -38,7 +38,7 @@ def test_preparation_rejects_pending_approvals_before_opening_archive_or_writing
     missing_archive = tmp_path / "must-not-be-opened.zip"
     data_root = tmp_path / "must-not-be-created"
 
-    with pytest.raises(PermissionError, match="blocked by BLK-004/005/011"):
+    with pytest.raises(PermissionError, match="confirmed terms-of-use"):
         _PREPARE_GMSC_DATA(missing_archive, data_root)
 
     assert not data_root.exists()

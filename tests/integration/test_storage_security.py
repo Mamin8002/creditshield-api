@@ -8,11 +8,14 @@ import os
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from creditshield.adapters.config import Settings
 from creditshield.adapters.database import SQLAlchemyDatabase
 from creditshield.adapters.persistence.audit import append_audit_event
 from creditshield.adapters.persistence.authorization import (
@@ -31,6 +34,7 @@ from creditshield.adapters.persistence.decisions import (
     RevisionConflict,
     StoredDecision,
     append_decision_revision,
+    next_decision_context_version,
     register_decision,
     register_decision_context,
 )
@@ -64,10 +68,22 @@ from creditshield.adapters.persistence.models import (
 )
 from creditshield.adapters.persistence.retention import execute_deletion_request
 from creditshield.adapters.persistence.scope import TenantScope
+from creditshield.adapters.persistence.typed_projection_codec import serialize_typed_material
+from creditshield.api.main import create_app
 from creditshield.domain.canonical_json import (
     canonical_json_text,
+    canonical_sha256,
     decision_data_hash,
     parse_decimal_lexeme,
+)
+from creditshield.domain.explanations import (
+    CatalogEntry,
+    DecisionSnapshot,
+    EvidenceRecord,
+    EvidenceStatus,
+    ExplanationCatalog,
+    ModelAvailability,
+    VerifiedFact,
 )
 from creditshield.domain.features import FEATURE_KEYS
 
@@ -79,6 +95,55 @@ def _url(name: str) -> str:
     if not value:
         pytest.skip(f"{name} is required for PostgreSQL storage tests")
     return value
+
+
+def _typed_test_projection(
+    *, decision_id: UUID, revision_id: UUID, snapshot_hash: str, profile_version: str
+) -> tuple[dict[str, object], str]:
+    observed_at = datetime(2026, 12, 1, tzinfo=UTC)
+    evidence_id = "synthetic-storage-evidence"
+    title = "Synthetic monthly income"
+    explanation = "Synthetic evidence used only by the PostgreSQL storage test."
+    fact = VerifiedFact(
+        assertion_id="synthetic-storage-income",
+        field="MonthlyIncome",
+        value=1200,
+        unit="currency",
+        title=title,
+        explanation=explanation,
+        evidence_refs=(evidence_id,),
+    )
+    snapshot = DecisionSnapshot(
+        decision_id=str(decision_id),
+        revision_id=str(revision_id),
+        revision_version=1,
+        decision_at=observed_at,
+        snapshot_hash=snapshot_hash,
+        facts=(fact,),
+        model_availability=ModelAvailability.NOT_EXPECTED,
+        profile_version=profile_version,
+        policy_version="synthetic-storage-policy-v1",
+        catalog_version="synthetic-storage-catalog-v1",
+    )
+    evidence = (
+        EvidenceRecord(
+            evidence_id=evidence_id,
+            decision_id=str(decision_id),
+            source_id="synthetic-storage-bank",
+            field_refs=("MonthlyIncome",),
+            observed_at=observed_at,
+            rule_or_formula="BANK_FEATURE_FIELD",
+            version="synthetic-storage-resource-v1",
+            permission_id="feature:read",
+            status=EvidenceStatus.VERIFIED,
+        ),
+    )
+    catalog = ExplanationCatalog(
+        version="synthetic-storage-catalog-v1",
+        entries=(CatalogEntry("fact:MonthlyIncome", title, explanation),),
+    )
+    projection = serialize_typed_material(snapshot, evidence, catalog)
+    return projection, canonical_sha256(projection)
 
 
 @pytest.mark.postgres
@@ -243,7 +308,11 @@ def test_postgresql_storage_security_and_concurrency() -> None:
                             context_id=context_id,
                             revision_version=1,
                             schema_version="creditshield.features.v1",
-                            feature_snapshot={"feature_count": 10, "synthetic": True},
+                            feature_snapshot={
+                                "MonthlyIncome": 1200,
+                                "feature_count": 10,
+                                "synthetic": True,
+                            },
                             trusted_snapshot={"profile_version": "profile-1"},
                             data_hash=digest,
                         )
@@ -256,7 +325,26 @@ def test_postgresql_storage_security_and_concurrency() -> None:
                             revision_id=revision_id,
                             subject_id=subject_id,
                             status="QUEUED",
-                            result_version=0,
+                            result_version=1,
+                        )
+                    )
+                    projection_payload, projection_hash = _typed_test_projection(
+                        decision_id=decision_id,
+                        revision_id=revision_id,
+                        snapshot_hash=digest,
+                        profile_version="profile-1",
+                    )
+                    session.add(
+                        Projection(
+                            id=uuid4(),
+                            organization_id=organization_id,
+                            subject_id=subject_id,
+                            explanation_id=explanation_id,
+                            result_version=1,
+                            rule_version="creditshield.core-explanation.v1",
+                            mode="FACTS_ONLY",
+                            projection=projection_payload,
+                            projection_hash=projection_hash,
                         )
                     )
                 await session.flush()
@@ -478,6 +566,69 @@ def test_postgresql_storage_security_and_concurrency() -> None:
                     environment="test",
                     pepper=API_PEPPER,
                 )
+
+            # Exercise the actual authenticated HTTP route against PostgreSQL. The
+            # route rebinds the subject inside the already-authenticated transaction.
+            subject_pepper = "route-subject-reference-pepper-0000000000"
+            idempotency_pepper = "route-idempotency-pepper-000000000000"
+            route_app = create_app(
+                Settings(
+                    _env_file=None,
+                    environment="test",
+                    api_key_pepper=SecretStr(API_PEPPER),
+                    subject_reference_pepper=SecretStr(subject_pepper),
+                    idempotency_key_pepper=SecretStr(idempotency_pepper),
+                ),  # type: ignore[call-arg]
+                database_health=api_database,
+                database=api_database,
+                recovery_quarantine=type("OpenQuarantine", (), {"quarantined": False})(),
+                disclosure_policy_health=type(
+                    "HealthyPolicy", (), {"check": staticmethod(lambda: None)}
+                )(),
+            )
+
+            async def exercise_context_route() -> None:
+                body = {
+                    "schema_version": "decision-context.v1",
+                    "data_hash": "a" * 64,
+                    "subject_ref": "api-route-subject-01",
+                    "subject_binding_ref": "api-route-binding-01",
+                    "product_code": "TEST_PRODUCT",
+                    "profile_version": "profile-1",
+                    "target_operation": "REGISTER_DECISION",
+                    "trusted_metadata": {
+                        "decision_outcome": "DECLINED",
+                        "source_system": "integration-test-bank",
+                        "external_decision_id": "api-route-decision-01",
+                    },
+                }
+                headers = {
+                    "Authorization": f"Bearer {key_a.token}",
+                    "Idempotency-Key": "api-route-context-retry-01",
+                }
+                async with route_app.router.lifespan_context(route_app):
+                    transport = httpx.ASGITransport(app=route_app)
+                    async with httpx.AsyncClient(
+                        transport=transport, base_url="http://testserver"
+                    ) as client:
+                        created = await client.post(
+                            "/v1/decision-contexts", headers=headers, json=body
+                        )
+                        replayed = await client.post(
+                            "/v1/decision-contexts", headers=headers, json=body
+                        )
+                        changed = await client.post(
+                            "/v1/decision-contexts",
+                            headers=headers,
+                            json={**body, "product_code": "CHANGED_PRODUCT"},
+                        )
+                assert created.status_code == 201, created.text
+                assert replayed.status_code == 201, replayed.text
+                assert created.json()["id"] == replayed.json()["id"]
+                assert changed.status_code == 409, changed.text
+                assert changed.json()["code"] == "IDEMPOTENCY_CONFLICT"
+
+            await exercise_context_route()
 
             async with api_database._sessions() as session:
                 with pytest.raises(InvalidServiceCredential):
@@ -823,6 +974,34 @@ def test_postgresql_storage_security_and_concurrency() -> None:
                 registered_a2.revision_id,
                 registered_a2.explanation_id,
             )
+
+            async def register_additional_context(label: str) -> tuple[UUID, int]:
+                async with api_database.tenant_transaction(
+                    service_token=key_a.token, subject_ref_hash=b"c" * 32
+                ) as session:
+                    context_version = await next_decision_context_version(
+                        session, identity=identity_a, operation="REGISTER_DECISION"
+                    )
+                    context_id = await register_decision_context(
+                        session,
+                        identity=identity_a,
+                        context_version=context_version,
+                        operation="REGISTER_DECISION",
+                        subject_binding_ref_hash=hashlib.sha256(
+                            f"additional-binding-{label}".encode()
+                        ).digest(),
+                        product_code="TEST_PRODUCT",
+                        profile_version="profile-1",
+                        trusted_metadata={"bank_event_id": f"additional-{label}"},
+                        data_hash=initial_hash,
+                    )
+                    return context_id, context_version
+
+            additional_contexts = await asyncio.gather(
+                register_additional_context("one"), register_additional_context("two")
+            )
+            assert {version for _, version in additional_contexts} == {2, 3}
+            assert len({context_id for context_id, _ in additional_contexts}) == 2
 
             revised_features = {**features, "age": 2}
             revision_body = {
@@ -1484,11 +1663,26 @@ def test_postgresql_storage_security_and_concurrency() -> None:
                 async with worker_database.worker_transaction(
                     job_id=unrelated_claim.job_id, worker_id="worker-suspended-queue"
                 ) as session:
+                    explanation_id = await session.scalar(
+                        select(ExplanationJob.explanation_id).where(
+                            ExplanationJob.id == unrelated_claim.job_id
+                        )
+                    )
+                    assert explanation_id is not None
+                    projection_count = await session.scalar(
+                        select(func.count(Projection.id)).where(
+                            Projection.explanation_id == explanation_id,
+                            Projection.mode == "FACTS_ONLY",
+                            Projection.result_version == 1,
+                        )
+                    )
+                    assert projection_count in {0, 1}
                     await complete_explanation_job(
                         session,
                         job=unrelated_claim,
                         worker_id="worker-suspended-queue",
-                        final_status="DONE",
+                        final_status="DONE" if projection_count == 1 else "DEAD",
+                        error_code=(None if projection_count == 1 else "NO_TYPED_PROJECTION"),
                     )
             async with migration_sessions() as session, session.begin():
                 await session.execute(text("SET LOCAL ROLE creditshield_migrator"))
@@ -1998,22 +2192,36 @@ def test_postgresql_storage_security_and_concurrency() -> None:
                         )
                     )
                 ).one()
-                assert rls_counts == (25, 25)
+                assert rls_counts == (26, 26)
                 assert (
                     await connection.scalar(
                         text("SELECT count(*) FROM pg_policies WHERE schemaname='creditshield'")
                     )
-                    == 25
+                    == 26
                 )
-                assert (
-                    await connection.scalar(
+                trigger_rows = (
+                    await connection.execute(
                         text(
-                            "SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid "
+                            "SELECT t.tgname, c.relname FROM pg_trigger t "
+                            "JOIN pg_class c ON c.oid=t.tgrelid "
                             "WHERE c.relnamespace='creditshield'::regnamespace "
-                            "AND NOT t.tgisinternal"
+                            "AND NOT t.tgisinternal ORDER BY t.tgname"
                         )
                     )
-                    == 8
+                ).all()
+                assert trigger_rows == sorted(
+                    [
+                        ("immutable_decision_contexts", "decision_contexts"),
+                        ("immutable_decision_revisions", "decision_revisions"),
+                        ("immutable_evidence_records", "evidence_records"),
+                        ("immutable_projections", "projections"),
+                        ("immutable_audit_events", "audit_events"),
+                        ("immutable_delivery_receipts", "delivery_receipts"),
+                        ("immutable_usage_operations", "usage_operations"),
+                        ("immutable_review_events", "review_events"),
+                        ("guard_disclosure_policy_mutation", "disclosure_policies"),
+                        ("verify_disclosure_policy_hash", "disclosure_policies"),
+                    ]
                 )
                 assert not await connection.scalar(
                     text(

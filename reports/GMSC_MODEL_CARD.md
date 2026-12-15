@@ -39,9 +39,12 @@
 | Model Owner R07 plan approval | `BLK-011 OPEN` |
 | CSV/XLS payload | `NOT_READ` |
 | Row/class counts, prevalence, missingness, anomalies | `NOT_MEASURED` |
-| Real grouped split / pack hashes | `NOT_CREATED` |
+| Pack filenames observed by metadata-only inventory | `PRESENT_UNVERIFIED` (`development.csv`, `calibration.csv`, `evaluator/locked_final.csv`, `split_manifest.json`) |
+| Pack provenance/content hashes/validity | `UNKNOWN_NOT_INSPECTED` |
 
 Ни одна строка CSV/XLS не читалась. Числа, указанные в техническом задании, являются только ожидаемыми ориентирами, не фактическими измерениями этой модели.
+
+Metadata-only inventory от 2026-12-15 обнаружил четыре pack/manifest-файла в `artifacts/private-data`. Инвентаризация использовала только имена и файловые метаданные; содержимое и хеши кандидатов не читались. Их происхождение, авторизация, целостность, соответствие split policy и связь с текущей предрегистрацией неизвестны. Поэтому физическое наличие этих файлов не считается подтверждением подготовленных/допущенных наборов: real training и locked-final evaluation остаются `NOT_RUN`, model status — `NOT_TRAINED`, BLK-004/005 остаются открыты.
 
 ## Обучение и независимая оценка
 

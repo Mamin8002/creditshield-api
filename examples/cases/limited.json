@@ -1,0 +1,10 @@
+{
+  "case": "limited",
+  "description": "The explanation is terminal but limited because no permitted mode or facts are available.",
+  "source_example": "contracts/examples/explanation-limited-null-mode.json",
+  "expected_status": "LIMITED",
+  "expected_mode": null,
+  "model_status": "UNAVAILABLE",
+  "summary": "Объяснение сейчас недоступно.",
+  "synthetic_only": true
+}

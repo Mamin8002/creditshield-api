@@ -8,7 +8,9 @@ import signal
 from creditshield.adapters.config import get_settings
 from creditshield.adapters.database import SQLAlchemyDatabase
 from creditshield.adapters.logging import configure_logging, log_event
-from creditshield.worker.runtime import run_worker_standby
+from creditshield.worker.core_executor import CoreJobExecutor
+from creditshield.worker.maintenance import run_worker_maintenance
+from creditshield.worker.runtime import run_worker
 
 
 async def _run(check_only: bool) -> None:
@@ -29,11 +31,16 @@ async def _run(check_only: bool) -> None:
         loop = asyncio.get_running_loop()
         for handled_signal in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(handled_signal, stop_event.set)
-        await run_worker_standby(
-            database,
-            stop_event,
-            service_name=settings.service_name,
-            environment=settings.environment,
+        await asyncio.gather(
+            run_worker(
+                database,
+                stop_event,
+                executor=CoreJobExecutor(),
+                worker_id="creditshield-core-worker",
+                service_name=settings.service_name,
+                environment=settings.environment,
+            ),
+            run_worker_maintenance(database, stop_event),
         )
     finally:
         await database.close()

@@ -68,6 +68,24 @@ MODEL_NAMES = (
     "UsageRecordedEvent",
 )
 
+# These labels describe the exact state of the ASGI composition root. A route
+# that intentionally returns a safe unavailable/limited branch is PARTIAL;
+# mounting a route does not make its full normative workflow complete.
+RUNTIME_STATUS = {
+    "registerDecisionContext": "implemented",
+    "createDecision": "implemented",
+    "createDecisionRevision": "implemented",
+    "createExplanation": "implemented",
+    "getExplanation": "partial",
+    "createDeliveryReceipt": "partial",
+    "askExplanationQuestion": "partial",
+    "getDialog": "implemented",
+    "createScenario": "partial",
+    "createReview": "implemented",
+    "getReview": "implemented",
+    "acceptReviewEvent": "partial",
+}
+
 
 def _ref(name: str) -> dict[str, str]:
     return {"$ref": f"#/components/schemas/{name}"}
@@ -742,7 +760,7 @@ def _post(
         "tags": [tag],
         "summary": summary,
         "description": description,
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": RUNTIME_STATUS.get(operation_id, "contract-only"),
         "x-required-permission": permission,
         "x-creditshield-idempotency-target": (
             path_parameter[0] if path_parameter is not None else None
@@ -788,7 +806,7 @@ def _get(
         "tags": [tag],
         "summary": summary,
         "description": description,
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": RUNTIME_STATUS.get(operation_id, "contract-only"),
         "x-required-permission": permission,
         "security": [{"ServiceBearer": []}],
         "parameters": [_path_parameter(*path_parameter)],
@@ -882,7 +900,6 @@ def build_contract() -> dict[str, Any]:
             success_examples={
                 "created": _example("created", "Context created", "decision-context-response.json")
             },
-            location="/v1/decision-contexts/ctx_demo_01",
             permission="contexts:write",
             description=(
                 "A context is immutable and bound to one organization, integration, "
@@ -916,7 +933,6 @@ def build_contract() -> dict[str, Any]:
                     "created", "Decision registered", "decision-created-response.json"
                 )
             },
-            location="/v1/decisions/dec_demo_01",
             context=True,
             permission="decisions:write",
             description=(
@@ -956,7 +972,6 @@ def build_contract() -> dict[str, Any]:
                     "created", "Revision created", "decision-revision-response.json"
                 )
             },
-            location="/v1/decisions/dec_demo_01/revisions/rev_demo_02",
             context=True,
             permission="decisions:revise",
             description=(
@@ -1064,7 +1079,6 @@ def build_contract() -> dict[str, Any]:
                     "created", "First accepted receipt", "delivery-receipt-response.json"
                 )
             },
-            location="/v1/receipts/receipt_demo_01",
             permission="delivery:confirm",
             description=(
                 "The receipt confirms CLIENT_DISPLAYED by the bank, not receipt by a "
@@ -1116,7 +1130,6 @@ def build_contract() -> dict[str, Any]:
             success_examples={
                 "answered": _example("answered", "Example typed response", "question-response.json")
             },
-            location="/v1/dialogs/dialog_demo_01",
             permission="dialogs:write",
             description=(
                 "If dialog_id is absent, a dialog is created. For continuation, dialog_id and "
@@ -1220,7 +1233,6 @@ def build_contract() -> dict[str, Any]:
             success_examples={
                 "created": _example("created", "Review registered", "review-created-response.json")
             },
-            location="/v1/reviews/review_demo_01",
             permission="reviews:create",
             description=(
                 "Review creation does not change the bank decision or decision "
@@ -1298,12 +1310,13 @@ def build_contract() -> dict[str, Any]:
             "title": "CreditShield Core + API",
             "version": "1.0.0",
             "description": (
-                "REST API major version v1. This is an integration design contract. "
-                "Only the health "
-                "operations are enabled by the current runtime; all /v1 operations "
-                "remain contract-only "
-                "until their implementation phases. No billing, bank approval model "
-                "or bank adapter is implied."
+                "REST API major version v1 and integration design contract. Runtime status "
+                "is declared per operation: implemented routes persist trusted contexts, "
+                "decisions/revisions, enqueue jobs, and support dialog/review create/read; "
+                "partial routes deliberately return limited or unavailable results until "
+                "typed evidence, delivery-token issuance, Qwen answering, scenario policy, "
+                "and bank event authority are approved and integrated. The worker remains "
+                "standby. No billing, bank approval model or bank adapter is implied."
             ),
             "x-contract-revision": "1",
         },

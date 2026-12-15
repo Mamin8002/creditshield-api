@@ -30,6 +30,17 @@ jobs:
         run: uv sync --frozen --all-groups
       - name: Run local CI gate
         run: make ci
+      - name: Generate SHA-bound acceptance and readiness inventory
+        if: always()
+        run: make readiness-report
+      - name: Upload acceptance and readiness evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: creditshield-acceptance-${{ github.sha }}
+          path: artifacts/acceptance-report.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Record tested revision
         if: always()
         run: printf 'tested_sha=%s\nrun_id=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
@@ -83,3 +94,38 @@ jobs:
         run: uv sync --frozen --all-groups
       - name: Build and verify API, worker and PostgreSQL
         run: make test-e2e
+      - name: Upload synthetic isolation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: creditshield-isolation-${{ github.sha }}
+          path: artifacts/data-isolation/*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  security:
+    name: Pinned vulnerability scan and SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: 0.13.15
+          python-version: "3.12"
+          enable-cache: false
+      - name: Run pinned Trivy and Syft scans
+        run: make security-check
+      - name: Upload security report and CycloneDX SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: creditshield-security-${{ github.sha }}
+          path: |
+            artifacts/security-check.json
+            artifacts/sbom.cyclonedx.json
+          if-no-files-found: warn
+          retention-days: 30

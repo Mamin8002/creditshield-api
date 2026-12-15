@@ -1,6 +1,6 @@
 # План разработки CreditShield Core + API
 
-Статус на 2026-12-14: шаги 01–03 завершены; storage/access subset шага 04 опубликован. P3 — текущий незавершённый этап: инженерный ML pipeline, training/preparation runner и synthetic tests реализованы, fail-closed gates и preregistration согласованы с открытыми блокерами. Полное выполнение P3 остановлено до Data Owner admission (BLK-004), физической изоляции трёх trust zones и negative ACL tests (BLK-005), а также Model Owner approval точного plan SHA (BLK-011). На GMSC не читали payload и не обучали модель; synthetic fits являются только проверками кода. P5 целиком остаётся частичным до подключения HTTP use cases, worker polling/lease renewal и outbox delivery. Единственные нормативные acceptance criteria находятся в `docs/production-readiness.md`.
+Статус на 2026-12-15 14:50 (+05:00): P0/P1 завершены; P2 deterministic typed Core и import boundaries готовы; P3 synthetic tooling готово, GMSC data access/training остаются на user pause; P4 Core explainability подключён к persisted bank provenance через deterministic worker и read-time GET, но accepted GMSC model/contributions отсутствуют; P5 локальный API→PostgreSQL→Core worker→GET path подтверждён на реальном ASGI/PostgreSQL; P6 VERIFIED/FACTS_ONLY/LIMITED projection и текущая policy filtering работают, но dialog provisioning, answers, scenarios, delivery-token issuance, authoritative review callback и external sink неполны; P7 Qwen adapter/benchmark harness реализованы, но signed GGUF/llama.cpp CPU runtime не запущен и не нужен для базового Core explanation; P8 local readiness/recovery/telemetry проверяются, Trivy scan BLOCKED, target DR/trust roots не подтверждены; P9 `make ci` и `make test-e2e` PASS (15 PostgreSQL integration tests, 17 synthetic isolation checks), но все 77 полных acceptance IDs остаются NOT_TESTED. BLK-004/005/006/007/008/011/013/015/016/017 актуальны; GMSC payload не читался, обучение и locked-final не выполнялись. Единственный нормативный реестр — `docs/production-readiness.md`.
 
 ## 1. Цель и конечный результат
 
@@ -78,7 +78,7 @@ P2, P3 и P5 можно развивать параллельно после ф�
 
 ### P2 — Доменное ядро и модель доказательств
 
-**Статус: NOT_STARTED.** До отдельного запроса на P2 не добавлять доменные модели, explain/simulate/verify или evidence resolver.
+**Статус: IMPLEMENTED (synthetic/Core scope), acceptance PARTIAL.** Domain/Core typed evidence, explain/simulate/verify, disclosure filtering, neutral fallbacks, arithmetic verification и client projection реализованы; полный BANK_VALIDATED/GMSC model-backed profile остаётся заблокирован отсутствующими model artifacts/catalog/банк-политиками.
 
 Зависимость: P1. Выход: чистая библиотека `domain/core/application` контрактов, не импортирующая FastAPI/ORM в ядро.
 
@@ -98,26 +98,26 @@ P2, P3 и P5 можно развивать параллельно после ф�
 
 Зависимость: P1/P2 и BLK-004/005 для полного обучающего прогона. До снятия блокеров допустимы только metadata-only ZIP audit, синтетические и заранее разрешённые открытые данные. Содержимое GMSC ZIP не открывать; архив не отправлять внешним сервисам.
 
-Статус на 2026-12-14: инженерные средства P3 реализованы для синтетической проверки: metadata-only ZIP audit, `gmsc-feature-pipeline-v1`, canonical grouped 70/15/15 allocator, общий пятифолдовый `StratifiedGroupKFold` manifest, шесть model families, CV runner, cross-fitted calibration, binary metrics/paired group bootstrap, explainability/stability helpers, private experiment registry и model-bundle integrity checker. Все пять настраиваемых семейств проходят synthetic fit smoke; эти прогоны не используют GMSC. Preregistration переведена в `DRAFT_PENDING_MODEL_OWNER_APPROVAL`; подготовка данных и training runner блокируются до внешних evidence BLK-004/005/011. Реальный архивный payload не читался; реальные split packs, статистики, model fit, tuning, calibration, subgroup/ablation и locked-final evaluation не выполнялись. Ни одна модель на GMSC не обучена.
+Статус на 2026-12-14: инженерные средства P3 реализованы для синтетической проверки: metadata-only ZIP audit, `gmsc-feature-pipeline-v1`, canonical grouped 70/15/15 allocator, общий пятифолдовый `StratifiedGroupKFold` manifest, шесть model families, CV runner, cross-fitted calibration, binary metrics/paired group bootstrap, explainability/stability helpers, private experiment registry и model-bundle integrity checker. Все пять настраиваемых семейств проходят synthetic fit smoke; эти прогоны не используют GMSC. Preregistration находится в `PAUSED_BY_USER_PENDING_SOURCE_TERMS_AND_ISOLATION`; текущая пользовательская пауза запрещает payload access, training, experiments и locked-final. BLK-004 требует recorded source + confirmed terms (без signed local manifest); BLK-005 требует физического ACL/mount/credential evidence; BLK-011 — approval первой принятой модели, не preapproval экспериментов. Реальный архивный payload не читался; реальные split packs, статистики, model fit, tuning, calibration, subgroup/ablation и locked-final evaluation не выполнялись. Ни одна модель на GMSC не обучена.
 
 Малые задачи:
 
-- P3.1 — реализовать безопасный metadata-only audit CLI с явным `--zip`/`GMSC_ZIP`, лимитами архива и allowlist файлов (payload import требует manifest gate).
-- P3.2 — сверить ZIP SHA и состав (выполнено по metadata); строки, классы, пропуски и дубликаты остаются BLOCKED до BLK-004.
+- P3.1 — реализовать безопасный metadata-only audit CLI с явным `--zip`/`GMSC_ZIP`, лимитами архива и allowlist файлов (payload import требует local source/terms + physical-isolation evidence и явного authorization gate; signed manifest — только production).
+- P3.2 — сверить ZIP SHA и состав (выполнено по metadata); строки, классы, пропуски и дубликаты остаются BLOCKED до BLK-004 local source/terms evidence.
 - P3.3 — интерпретировать Data Dictionary; не запускать чтение XLS до проверенного допуска. Контракт десяти признаков и исключение индекса/target уже закреплены кодом.
 - P3.4 — allocator и split-manifest validator проверяются синтетически; real grouped stratified packs 70/15/15 и их hash chain не созданы.
-- P3.5 — fail-closed проверки плана и approval references добавлены в preparation/training; физическое разделение trusted preparation, training/CI и independent evaluator не реализовано и не доказано. BLK-005 открыт; декларативный JSON не принимается как ACL proof.
+- P3.5 — fail-closed проверки плана, source/terms, physical isolation и explicit training authorization добавлены в preparation/training; физическое разделение trusted preparation, training/CI и independent evaluator не реализовано и не доказано. BLK-005 открыт; декларативный JSON не принимается как ACL proof.
 - P3.6 — transform реализован, но реальные missingness, `96/98`, outlier, DebtRatio профили и ablations не измерены.
-- P3.7 — CV runner и fold manifest проходят синтетические проверки; реальные grouped folds, preprocessing fit и CV заблокированы BLK-004/005/011.
+- P3.7 — CV runner и fold manifest проходят синтетические проверки; реальные grouped folds, preprocessing fit и CV не запускать до снятия пользовательской паузы и подтверждения BLK-004/005; BLK-011 не является preapproval gate для экспериментов.
 - P3.8 — runner/selection код для constant prior, Logistic Regression, CatBoost, LightGBM, XGBoost и EBM проходит только synthetic smoke. Selection пока возвращает `SELECTED_FOR_POST_CV_ANALYSIS`; stability/explainability, subgroup/bootstrap CIs и age/dependents ablations ещё не подключены к hard gates. Реальное сравнение не запускалось.
-- P3.9 — cross-fit калибровка проверена на синтетике; helper финального calibrator не образует отдельный workflow. Freeze bundle и отдельный одноразовый locked-final evaluator не реализованы. R07/SCN-14 остаются NOT_TESTED.
+- P3.9 — cross-fit калибровка проверена на синтетике; helper финального calibrator не образует отдельный workflow. Freeze bundle и отдельный одноразовый locked-final evaluator не реализованы. R07/SCN-14 остаются NOT_TESTED; locked-final запрещён текущей пользовательской паузой и требует отдельной explicit authorization после freeze.
 - P3.10 — hash-chain registry tooling готов, но реестр пуст; реальный aggregate report и evidence receipts отсутствуют.
 
-Критерии завершения P3 не достигнуты: требуются проверенный Data Owner admission, фактические физические ACL/negative tests, Model Owner approval точного plan SHA, real split manifests, полный воспроизводимый CV/selection/stability/ablation run, frozen calibration bundle, независимый one-time evaluator и aggregate-only evidence. До этого P3 и связанные acceptance IDs не могут быть отмечены завершёнными.
+Критерии завершения P3 не достигнуты: после снятия пользовательской паузы потребуются exact source + confirmed terms, фактические физические ACL/negative tests, frozen criteria before experiments, real split manifests, полный воспроизводимый CV/selection/stability/ablation run, frozen calibration bundle, approval Model Owner первой принятой модели, независимый one-time evaluator и aggregate-only evidence. До этого P3 и связанные acceptance IDs не могут быть отмечены завершёнными.
 
 ### P4 — Объяснимость и жизненный цикл артефактов
 
-Зависимость: P2/P3.
+Зависимость: P2/P3. На 2026-12-15 pure explanation/verification/simulation и client-safe projection реализованы; реальные SHAP/TreeSHAP/EBM contributions, stability on admitted GMSC data, signed model bundle, registry activation/rollback and revocation race остаются непроверенными/заблокированными.
 
 Малые задачи:
 
@@ -134,26 +134,28 @@ P2, P3 и P5 можно развивать параллельно после ф�
 
 ### P5 — API, tenant isolation и надёжные задания
 
-Зависимость: P1/P2. Существующий контракт и потребители должны быть обследованы до миграций. Статус на 2026-12-14: storage/access subset этапа 04 реализован и проверен на PostgreSQL 17.12 и Compose; найденная same-bank cross-integration утечка в operational records устранена миграцией `d4c8f19a2e73` и negative integration tests. P5 в целом остаётся частичным до HTTP/use-case интеграции, worker loop и outbox delivery.
+Зависимость: P1/P2. Статус на 2026-12-15: PostgreSQL schema/security/context resource binding/key-admin, application ports/gateways, decision/revision/explanation workflows и typed provenance storage подключены. Deterministic Core worker запускается в polling mode и сохраняет revision-bound typed projection; GET декодирует её и применяет текущую disclosure policy на каждом чтении. Текущая Alembic head — `a2c7e9f1b640`; свежая установка, `alembic check`, полный downgrade/re-upgrade и PostgreSQL integration **15 passed** подтверждены через `make test-e2e`. `make ci` PASS: 785 unit, 42 ML synthetic, 55 contracts, 15 worker, mypy 87 source files, Ruff 198 files. Happy-path PostgreSQL ASGI тест подтверждает DECLINED → VERIFIED Core projection → GET. P5 остаётся частичным до полной route-wide auth/idempotency matrix, lease renewal/workload identity и остальных нормативных E2E сценариев.
 
 Малые задачи:
 
-- [x] P5.1 — service credentials, full-token/HMAC verification, live permission intersection, organization/integration active-state enforcement, staged no-downtime rotation, explicit revoke, operator CLI and protected tenant scope.
+- [x] P5.1 — service credentials, full-token/HMAC verification, live permission intersection, organization/integration active-state enforcement, staged no-downtime rotation, explicit revoke, dedicated key-admin role/CLI and one-way protected tenant scope.
 - [x] P5.2 — PostgreSQL schema, composite keys/FKs, forced RLS across tenant tables, private transaction scopes, immutable snapshots/audit and separate API/worker/migrator runtime roles; audit/outbox/deletion records additionally require exact organization/integration/subject scope, un-attributed legacy rows are hidden from API/worker, and role bootstrap rejects unapproved memberships/options.
 - [x] P5.3 — versioned Alembic migrations; isolated fresh install, upgrade, downgrade/re-upgrade, ORM schema check, exact revision binding and partial unique key-rotation lineage index with duplicate preflight.
-- [~] P5.4 — persistence workflows for trusted contexts, decisions, immutable snapshots, explanations and jobs are implemented; HTTP `POST /v1/decision-contexts` and `POST /v1/decisions` routes remain contract-only.
+- [~] P5.4 — HTTP context/decision/revision/explanation routes are connected end-to-end to the deterministic Core worker and GET projection; dialog read, delivery receipt, question capture and review routes remain partial. Full route-wide permission-before-replay and normative acceptance matrix remain incomplete.
 - [x] P5.5 — scoped idempotency reservation, separate HMAC pepper, canonical numeric/string encoding, exact replay/conflict behavior and business uniqueness are implemented at the persistence layer.
 - [x] P5.6 — immutable revisions, optimistic expected-version checks, atomic explanation supersede and stale-worker fencing.
-- [~] P5.7 — PostgreSQL job queue, `SKIP LOCKED` claims, bounded lease, attempt budget and fencing are implemented; worker polling/Qwen execution, lease renewal, outbox claim/ack and delivery remain pending.
-- [~] P5.8 — process lifecycle, request IDs and live/ready endpoints exist; readiness still checks database reachability only and does not implement full R10 dependency/schema verification.
+- [~] P5.7 — PostgreSQL `SKIP LOCKED` claim, bounded lease, attempt budget, fencing, deterministic Core execution, typed projection persistence, poll/retry/shutdown and exhausted-attempt dead-letter are implemented. Lease renewal/per-node workload identity and outbox dispatcher wiring/sink remain pending; Qwen is optional for base refusal explanations.
+- [x] P5.8 — process lifecycle, request IDs, schema/audit/disclosure-policy readiness and restore-quarantine probes are wired; target DR/independent journal remains external under BLK-015.
 - [x] P5.9 — real-PostgreSQL integration tests cover migration paths, tenant/client isolation (including same-bank, same-subject cross-integration reads of audit/outbox/deletion and NULL/legacy-unattributed records), live permission changes, suspended organizations, staged key rotation/branch rejection, revision/idempotency/job races, immutable triggers and retention blocking.
 - [x] P5.10 — append-only audit writer with allowlisted typed metadata, technical actor/resource identifiers and database-aligned result codes; retention/deletion workflow fails closed and never performs unapproved physical erasure.
 
-Storage/access evidence (2026-12-14): commit `10669e4c21a21287c640e0bfa99737b2f9f3c9dd` pushed to `feat/creditshield-explanations`; GitHub Actions run `49311848564` PASS on that exact SHA (PostgreSQL integration, Docker Compose clean-start smoke, Format/Lint/Types/Unit/Contract). Locally, `make ci` PASS (133 unit, 55 contract, 1 worker test; Ruff, mypy, OpenAPI and documentation checks); `API_PORT=18084 POSTGRES_PORT=15438 make test-e2e` PASS on PostgreSQL 17.12 (`2 passed`, fresh schema → head `d4c8f19a2e73` → `alembic check` → downgrade to initial → re-upgrade → head; cross-integration/legacy-unattributed regression cases included). Compose verifies PostgreSQL healthy, API live/ready, worker standby, non-root/read-only containers, rejection of an injected external role membership and graceful stop. Role bootstrap and runner reject unexpected app-role memberships and ADMIN/INHERIT/SET options; `scripts/run_postgres_tests.py` uses the same configurable `UV` executable for nested Alembic commands. The `alembic check` run emits a known SQLAlchemy reflection SAWarning for `dialect_options`; it is not suppressed and the check succeeds. HTTP 409 mapping, business-state + outbox atomicity, Qwen worker execution, key-admin role, network policy and full readiness/restore acceptance remain open; do not mark P5 acceptance IDs PASS yet.
+Runtime/storage evidence (2026-12-15): migrations through `a2c7e9f1b640` add the typed Core completion gate and worker-only SECURITY DEFINER result-version allocator; API/worker still have separate least-privilege roles. Fresh install, `alembic check`, full downgrade/re-upgrade pass. `make test-e2e` PASS: Compose API/worker healthy, worker polling, PostgreSQL integration 15 passed, synthetic isolation 17 checks, recovery fixture read-only and graceful shutdown. `make ci` PASS: 785 unit, 42 ML synthetic, 55 contracts, 15 worker, mypy 87 files, Ruff 198 files. End-to-end ASGI flow persists 3 verified feature facts + 1 official bank reason and returns `COMPLETED/VERIFIED`; absent/insufficient evidence produces neutral LIMITED. Formal 77 IDs remain NOT_TESTED; Qwen, receipt issuer, dialog answers, scenarios, bank callbacks, external delivery and target DR remain open.
 
 ### P6 — Проекции, сценарии, доставка/учёт и рассмотрение
 
 Зависимость: P1/P2/P5 и для реальной банковской выдачи — внешние решения BLK-007–010.
+
+Статус на 2026-12-15: typed Core projection теперь сохраняется worker-ом и при каждом GET заново фильтруется по текущей disclosure policy. VERIFIED официальная причина и FACTS_ONLY факты выдаются только из проверенной revision-bound bank provenance; иначе нейтральный LIMITED. Scenario path остаётся UNSUPPORTED; question capture хранит вопрос, но `answer_status=UNAVAILABLE`; первый dialog API не создаёт; receipt route требует заранее выданный token, issuer отсутствует; review callback 503 до bank authority/state matrix. `explanation.ready` producer проверяет текущую typed projection, но outbox dispatcher не подключён к worker main и sink отсутствует. Metering/settlement отключены.
 
 Малые задачи:
 
@@ -171,6 +173,8 @@ Storage/access evidence (2026-12-14): commit `10669e4c21a21287c640e0bfa99737b2f9
 ### P7 — Qwen3 диалоговый адаптер
 
 Зависимость: P1/P2/P5/P6. Реальная модель дополнительно зависит от BLK-006/013.
+
+Статус на 2026-12-15: Qwen HTTP adapter, strict intent plan, bounded token budget, supervisor и fail-closed signed-artifact/100-turn benchmark harness существуют. Нет подписанного GGUF manifest, фактического llama.cpp CPU процесса, target memory/latency measurement и утверждённого R09/V5-08 dialogue set/thresholds. Qwen остаётся дополнительным диалоговым слоем; базовое объяснение отказа теперь выполняется deterministic Core worker и не зависит от Qwen. Intent plan не считается клиентским объяснением.
 
 Малые задачи:
 
@@ -190,6 +194,8 @@ Storage/access evidence (2026-12-14): commit `10669e4c21a21287c640e0bfa99737b2f9
 
 Зависимость: P5/P6; параллельно P7.
 
+Статус на 2026-12-15: structured logs, Prometheus metrics, schema+audit+policy readiness, tamper-evident local recovery journal/quarantine, SBOM tooling и synthetic isolation harness реализованы. `make ci` и `make test-e2e` PASS; Trivy security scan BLOCKED, так как vulnerability database не обновилась из-за недоступного сетевого источника. OpenTelemetry end-to-end export, target backup/PITR, external independent journal, trust roots, request quotas/rate limits, mTLS/IP allowlist и target-environment ACL proof остаются открыты.
+
 Малые задачи:
 
 - P8.1 — structured JSON logging, Prometheus metrics, OpenTelemetry traces; исключить анкеты, secrets и message text.
@@ -205,6 +211,8 @@ Storage/access evidence (2026-12-14): commit `10669e4c21a21287c640e0bfa99737b2f9
 ### P9 — Контрактные, E2E, нагрузочные и независимые проверки
 
 Зависимость: P1–P8. Выполнять на чистом окружении и точном последнем SHA.
+
+Статус на 2026-12-15: frozen 77-ID inventory, full-vs-focused runner, hashed logs, full-criterion manifest validator и SHA-bound readiness report существуют. Полные `make ci` и `make test-e2e` PASS: 785 unit, 42 ML synthetic, 55 contracts, 15 worker и 15 PostgreSQL integration; synthetic isolation — 17 negative checks. Все 65+12 full acceptance IDs остаются NOT_TESTED, поскольку нет clean commit-bound independent full-criterion evidence. Нагрузочный profile, Qwen benchmark on real model, все E2E/SCN profiles и target DR ещё не подтверждены.
 
 Малые задачи:
 

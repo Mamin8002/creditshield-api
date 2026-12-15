@@ -1,13 +1,46 @@
-"""Fenced background-job claiming and completion helpers."""
+"""Fenced background-job and maintenance persistence helpers."""
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import UUID
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+
+@dataclass(frozen=True, slots=True)
+class ExplanationJobSweepCounts:
+    """Aggregate-only result of the worker maintenance sweep."""
+
+    dead: int
+    superseded: int
+
+
+class _WorkerSessionProvider(Protocol):
+    """Internal adapter contract for opening a worker database transaction."""
+
+    @property
+    def _role(self) -> Literal["api", "worker"]: ...
+
+    _sessions: async_sessionmaker[AsyncSession]
+
+
+@asynccontextmanager
+async def worker_session(database: _WorkerSessionProvider) -> AsyncIterator[AsyncSession]:
+    """Open a worker transaction through the database adapter's session factory.
+
+    This is the sole internal bridge to the adapter-owned session factory; worker
+    loops must not create engines, resolve credentials, or duplicate DB settings.
+    """
+
+    if database._role != "worker":
+        raise RuntimeError("worker session requires the worker database adapter")
+    async with database._sessions() as session, session.begin():
+        yield session
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,4 +106,24 @@ async def complete_explanation_job(
             "final_status": final_status,
             "error_code": error_code,
         },
+    )
+
+
+async def sweep_explanation_jobs(session: AsyncSession) -> ExplanationJobSweepCounts:
+    """Run only the maintenance SQL function; it never claims or leases jobs."""
+
+    await session.execute(text("SET LOCAL ROLE creditshield_worker"))
+    row = (
+        (
+            await session.execute(
+                text(
+                    "SELECT dead_count, superseded_count FROM creditshield.sweep_explanation_jobs()"
+                )
+            )
+        )
+        .mappings()
+        .one()
+    )
+    return ExplanationJobSweepCounts(
+        dead=int(row["dead_count"]), superseded=int(row["superseded_count"])
     )

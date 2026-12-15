@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from creditshield.adapters.persistence.audit import append_audit_event
+from creditshield.adapters.persistence.feature_evidence import build_feature_evidence_records
+from creditshield.adapters.persistence.idempotency import reserve_idempotency
 from creditshield.adapters.persistence.models import (
     Decision,
     DecisionContext,
@@ -20,6 +23,7 @@ from creditshield.adapters.persistence.models import (
     ExplanationJob,
 )
 from creditshield.adapters.persistence.scope import ServiceIdentity, TenantScope
+from creditshield.application.ports import ContextReservation, DecisionContextRecord
 from creditshield.domain.canonical_json import decision_data_hash
 from creditshield.domain.features import FEATURE_KEYS
 
@@ -45,6 +49,10 @@ class DuplicateDecision(Exception):
     """The bank decision reference is already registered for this integration."""
 
 
+class DuplicateDecisionContext(Exception):
+    """The subject already has the contract's single context slot for this operation."""
+
+
 @dataclass(frozen=True, slots=True)
 class StoredDecision:
     decision_id: UUID
@@ -52,6 +60,88 @@ class StoredDecision:
     explanation_id: UUID
     job_id: UUID
     version: int
+
+
+class SQLAlchemyDecisionContextGateway:
+    """SQLAlchemy implementation of the application decision-context port."""
+
+    def __init__(
+        self, session: AsyncSession, *, identity: ServiceIdentity, idempotency_pepper: str
+    ) -> None:
+        self._session = session
+        self._identity = identity
+        self._idempotency_pepper = idempotency_pepper
+
+    async def reserve(
+        self,
+        *,
+        resource_id: UUID,
+        idempotency_key: str,
+        payload: dict[str, Any],
+        expires_at: datetime,
+    ) -> ContextReservation:
+        scope = await _verified_scope(self._session, self._identity, permission="contexts:write")
+        reservation = await reserve_idempotency(
+            self._session,
+            organization_id=scope.organization_id,
+            integration_id=scope.integration_id,
+            subject_id=scope.subject_id,
+            operation_id="registerDecisionContext",
+            target_key="collection",
+            idempotency_key=idempotency_key,
+            payload=payload,
+            resource_type="decision_context",
+            resource_id=resource_id,
+            response_status=201,
+            expires_at=expires_at,
+            pepper=self._idempotency_pepper,
+            profile_version=str(payload["profile_version"]),
+        )
+        return ContextReservation(reservation.resource_id, reservation.replayed)
+
+    async def get(self, context_id: UUID) -> DecisionContextRecord:
+        context = await get_decision_context(
+            self._session, identity=self._identity, context_id=context_id
+        )
+        return DecisionContextRecord(
+            context_id=context.id,
+            context_version=context.context_version,
+            data_hash=context.data_hash,
+            operation=cast(Literal["REGISTER_DECISION", "REVISE_DECISION"], context.operation),
+            created_at=context.created_at,
+        )
+
+    async def next_version(self, operation: Literal["REGISTER_DECISION", "REVISE_DECISION"]) -> int:
+        return await next_decision_context_version(
+            self._session, identity=self._identity, operation=operation
+        )
+
+    async def create(
+        self,
+        *,
+        context_id: UUID,
+        context_version: int,
+        operation: Literal["REGISTER_DECISION", "REVISE_DECISION"],
+        related_decision_id: UUID | None,
+        subject_binding_ref_hash: bytes,
+        product_code: str,
+        profile_version: str,
+        trusted_metadata: dict[str, Any],
+        data_hash: str,
+    ) -> UUID:
+        return await register_decision_context(
+            self._session,
+            identity=self._identity,
+            context_id=context_id,
+            context_version=context_version,
+            operation=operation,
+            related_decision_id=related_decision_id,
+            subject_binding_ref_hash=subject_binding_ref_hash,
+            product_code=product_code,
+            profile_version=profile_version,
+            trusted_metadata=trusted_metadata,
+            data_hash=data_hash,
+        )
 
 
 async def _verified_scope(
@@ -90,6 +180,24 @@ async def _verified_scope(
     ):
         raise PermissionError("service identity does not match the active database scope")
     return scope
+
+
+async def _lock_context_version_scope(
+    session: AsyncSession,
+    *,
+    scope: TenantScope,
+    operation: Literal["REGISTER_DECISION", "REVISE_DECISION"],
+) -> None:
+    """Serialize context-version allocation without granting UPDATE on subjects."""
+
+    lock_key = (
+        f"decision-context-version:{scope.organization_id}:"
+        f"{scope.integration_id}:{scope.subject_id}:{operation}"
+    )
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+        {"lock_key": lock_key},
+    )
 
 
 def _validate_hash(value: str, name: str) -> None:
@@ -146,6 +254,7 @@ async def register_decision_context(
     session: AsyncSession,
     *,
     identity: ServiceIdentity,
+    context_id: UUID | None = None,
     context_version: int,
     operation: Literal["REGISTER_DECISION", "REVISE_DECISION"],
     related_decision_id: UUID | None = None,
@@ -158,6 +267,20 @@ async def register_decision_context(
     """Persist an immutable bank-trusted context under the active client scope."""
 
     scope = await _verified_scope(session, identity, permission="contexts:write")
+    await _lock_context_version_scope(session, scope=scope, operation=operation)
+    occupied = await session.scalar(
+        select(DecisionContext.id).where(
+            DecisionContext.organization_id == scope.organization_id,
+            DecisionContext.integration_id == scope.integration_id,
+            DecisionContext.subject_id == scope.subject_id,
+            DecisionContext.operation == operation,
+            DecisionContext.context_version == context_version,
+        )
+    )
+    if occupied is not None:
+        raise DuplicateDecisionContext(
+            "the decision context slot for this subject and operation is already occupied"
+        )
     if context_version < 1:
         raise ValueError("context_version must be positive")
     if (
@@ -189,6 +312,7 @@ async def register_decision_context(
         if related_decision is None:
             raise PermissionError("related decision is unavailable in the active client scope")
     context = DecisionContext(
+        id=context_id,
         organization_id=scope.organization_id,
         integration_id=scope.integration_id,
         subject_id=cast(UUID, scope.subject_id),
@@ -219,6 +343,50 @@ async def register_decision_context(
     return context.id
 
 
+async def get_decision_context(
+    session: AsyncSession,
+    *,
+    identity: ServiceIdentity,
+    context_id: UUID,
+    permission: str = "contexts:write",
+) -> DecisionContext:
+    """Read an immutable context only inside the currently authenticated subject scope."""
+
+    scope = await _verified_scope(session, identity, permission=permission)
+    context = await session.scalar(
+        select(DecisionContext).where(
+            DecisionContext.id == context_id,
+            DecisionContext.organization_id == scope.organization_id,
+            DecisionContext.integration_id == scope.integration_id,
+            DecisionContext.subject_id == scope.subject_id,
+        )
+    )
+    if context is None:
+        raise PermissionError("decision context is unavailable in the active client scope")
+    return context
+
+
+async def next_decision_context_version(
+    session: AsyncSession,
+    *,
+    identity: ServiceIdentity,
+    operation: Literal["REGISTER_DECISION", "REVISE_DECISION"],
+) -> int:
+    """Lock the subject and allocate the next context version without races."""
+
+    scope = await _verified_scope(session, identity, permission="contexts:write")
+    await _lock_context_version_scope(session, scope=scope, operation=operation)
+    current = await session.scalar(
+        select(func.max(DecisionContext.context_version)).where(
+            DecisionContext.organization_id == scope.organization_id,
+            DecisionContext.integration_id == scope.integration_id,
+            DecisionContext.subject_id == scope.subject_id,
+            DecisionContext.operation == operation,
+        )
+    )
+    return int(current or 0) + 1
+
+
 async def register_decision(
     session: AsyncSession,
     *,
@@ -227,6 +395,8 @@ async def register_decision(
     context_id: UUID,
     feature_snapshot: dict[str, Any],
     data_hash: str,
+    decision_id: UUID | None = None,
+    revision_id: UUID | None = None,
     max_attempts: int = 5,
 ) -> StoredDecision:
     """Atomically create a decision, immutable revision, explanation and durable job."""
@@ -269,6 +439,7 @@ async def register_decision(
         raise DuplicateDecision("external decision reference is already registered")
 
     decision = Decision(
+        id=decision_id,
         organization_id=scope.organization_id,
         integration_id=scope.integration_id,
         subject_id=cast(UUID, scope.subject_id),
@@ -280,6 +451,7 @@ async def register_decision(
     await session.flush()
 
     revision = DecisionRevision(
+        id=revision_id,
         organization_id=scope.organization_id,
         decision_id=decision.id,
         integration_id=scope.integration_id,
@@ -300,6 +472,14 @@ async def register_decision(
     )
     session.add(revision)
     await session.flush()
+    evidence_records = build_feature_evidence_records(
+        organization_id=scope.organization_id,
+        subject_id=cast(UUID, scope.subject_id),
+        revision_id=revision.id,
+        feature_snapshot=feature_snapshot,
+        trusted_metadata=context.trusted_metadata,
+    )
+    session.add_all(evidence_records)
     decision.current_revision_id = revision.id
     decision.current_version = 1
 
@@ -351,6 +531,7 @@ async def append_decision_revision(
     context_id: UUID,
     feature_snapshot: dict[str, Any],
     data_hash: str,
+    revision_id: UUID | None = None,
     max_attempts: int = 5,
 ) -> StoredDecision:
     """Append a revision with optimistic version checking and supersede the prior result."""
@@ -413,6 +594,7 @@ async def append_decision_revision(
 
     new_version = decision.current_version + 1
     revision = DecisionRevision(
+        id=revision_id,
         organization_id=scope.organization_id,
         decision_id=decision.id,
         integration_id=scope.integration_id,
@@ -435,6 +617,14 @@ async def append_decision_revision(
     )
     session.add(revision)
     await session.flush()
+    evidence_records = build_feature_evidence_records(
+        organization_id=scope.organization_id,
+        subject_id=cast(UUID, scope.subject_id),
+        revision_id=revision.id,
+        feature_snapshot=feature_snapshot,
+        trusted_metadata=context.trusted_metadata,
+    )
+    session.add_all(evidence_records)
 
     await session.execute(
         update(Explanation)

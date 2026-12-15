@@ -108,17 +108,43 @@ def test_openapi_contract_is_valid_openapi_31(contract: dict[str, Any]) -> None:
     validate(contract)
 
 
-def test_v1_operations_are_contract_only_and_versioned(contract: dict[str, Any]) -> None:
+def test_v1_runtime_status_is_declared_per_operation_and_versioned(
+    contract: dict[str, Any],
+) -> None:
     assert contract["security"] == [{"ServiceBearer": []}]
+    expected_runtime_status = {
+        "registerDecisionContext": "implemented",
+        "createDecision": "implemented",
+        "createDecisionRevision": "implemented",
+        "createExplanation": "implemented",
+        "getExplanation": "partial",
+        "createDeliveryReceipt": "partial",
+        "askExplanationQuestion": "partial",
+        "getDialog": "implemented",
+        "createScenario": "partial",
+        "createReview": "implemented",
+        "getReview": "implemented",
+        "acceptReviewEvent": "partial",
+    }
     for path, path_item in contract["paths"].items():
         for method, operation in path_item.items():
             if path.startswith("/v1/"):
-                assert operation["x-creditshield-runtime-status"] == "contract-only", (path, method)
+                assert (
+                    operation["x-creditshield-runtime-status"]
+                    == expected_runtime_status[operation["operationId"]]
+                ), (path, method)
                 assert operation["security"] == [{"ServiceBearer": []}]
                 assert operation["x-required-permission"]
                 for response in operation["responses"].values():
                     assert response["headers"]["API-Version"]["schema"]["const"] == "1"
                     assert "X-Request-ID" in response["headers"]
+
+    assert {
+        operation["operationId"]
+        for path, path_item in contract["paths"].items()
+        if path.startswith("/v1/")
+        for operation in path_item.values()
+    } == set(expected_runtime_status)
 
     for path in ("/health/live", "/health/ready"):
         health = contract["paths"][path]["get"]
@@ -677,7 +703,7 @@ def test_null_mode_projection_contains_no_assertions_or_delivery(contract: dict[
             LimitedProjectionWithoutMode.model_validate_json(json.dumps(invalid))
 
 
-def test_error_examples_match_their_http_status_and_location_is_not_a_demo_constant(
+def test_error_examples_match_their_http_status_and_dead_locations_are_not_advertised(
     contract: dict[str, Any],
 ) -> None:
     expected_codes = {
@@ -701,12 +727,10 @@ def test_error_examples_match_their_http_status_and_location_is_not_a_demo_const
                 assert example["code"] == expected_code, (path, status, example)
                 assert example["trace_id"]
 
-    location = contract["paths"]["/v1/decisions"]["post"]["responses"]["201"]["headers"][
-        "Location"
-    ]["schema"]
-    assert location["type"] == "string"
-    assert location["format"] == "uri-reference"
-    assert "const" not in location
+    context_headers = contract["paths"]["/v1/decision-contexts"]["post"]["responses"]["201"][
+        "headers"
+    ]
+    assert "Location" not in context_headers
 
 
 def test_idempotency_parameter_exposes_stable_scope_fingerprint_and_order(

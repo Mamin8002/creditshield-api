@@ -1,0 +1,10 @@
+{
+  "case": "good-facts-only",
+  "description": "A completed FACTS_ONLY response is available with a permitted input fact; it does not claim a model result or identify the bank's official refusal reason.",
+  "source_example": "contracts/examples/explanation-completed-facts-only.json",
+  "expected_status": "COMPLETED",
+  "expected_mode": "FACTS_ONLY",
+  "model_status": "UNAVAILABLE",
+  "official_reason_status": "UNAVAILABLE",
+  "synthetic_only": true
+}

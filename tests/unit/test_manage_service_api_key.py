@@ -48,6 +48,43 @@ def test_lifecycle_commands_require_a_credential_id(command: str) -> None:
     assert args.credential_id == credential_id
 
 
+def test_check_access_command_requires_no_mutation_arguments() -> None:
+    args = cli.build_parser().parse_args(["check-access"])
+    assert args.command == "check-access"
+
+
+def test_revoke_command_runs_without_expiry_argument(monkeypatch: pytest.MonkeyPatch) -> None:
+    credential_id = uuid4()
+
+    class FakeSession:
+        async def __aenter__(self) -> FakeSession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        def begin(self) -> FakeSession:
+            return self
+
+        async def execute(self, *_args: object, **_kwargs: object) -> None:
+            return None
+
+        async def scalar(self, *_args: object, **_kwargs: object) -> bool:
+            return True
+
+    class FakeEngine:
+        async def dispose(self) -> None:
+            return None
+
+    monkeypatch.setattr(cli, "create_async_engine", lambda *_args, **_kwargs: FakeEngine())
+    monkeypatch.setattr(cli, "async_sessionmaker", lambda *_args, **_kwargs: lambda: FakeSession())
+    args = cli.build_parser().parse_args(["revoke", "--credential-id", str(credential_id)])
+
+    result = asyncio.run(cli._run_command(args, "postgresql+psycopg://key-admin@db/test", "p" * 40))
+
+    assert result == {"credential_id": str(credential_id), "revoked": True}
+
+
 def test_rotate_help_explains_staged_activation_and_separate_revocation(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -60,23 +97,35 @@ def test_rotate_help_explains_staged_activation_and_separate_revocation(
 
 
 def test_missing_operator_environment_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("CREDITSHIELD_MIGRATION_DATABASE_URL", raising=False)
+    monkeypatch.delenv("CREDITSHIELD_KEY_ADMIN_DATABASE_URL", raising=False)
     monkeypatch.delenv("CREDITSHIELD_API_KEY_PEPPER", raising=False)
-    with pytest.raises(ValueError, match="CREDITSHIELD_MIGRATION_DATABASE_URL"):
+    with pytest.raises(ValueError, match="CREDITSHIELD_KEY_ADMIN_DATABASE_URL"):
         cli._required_environment()
 
 
 def test_operator_url_must_use_psycopg(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CREDITSHIELD_MIGRATION_DATABASE_URL", "sqlite:///local.db")
+    monkeypatch.setenv("CREDITSHIELD_KEY_ADMIN_DATABASE_URL", "sqlite:///local.db")
     monkeypatch.setenv("CREDITSHIELD_API_KEY_PEPPER", "x" * 40)
     with pytest.raises(ValueError, match=r"postgresql\+psycopg"):
         cli._required_environment()
 
 
+def test_operator_url_must_use_the_dedicated_key_admin_login(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "CREDITSHIELD_KEY_ADMIN_DATABASE_URL",
+        "postgresql+psycopg://creditshield_migrator_login:secret@db/creditshield",
+    )
+    monkeypatch.setenv("CREDITSHIELD_API_KEY_PEPPER", "x" * 40)
+    with pytest.raises(ValueError, match="creditshield_key_admin_login"):
+        cli._required_environment()
+
+
 def test_operator_pepper_must_have_minimum_length(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(
-        "CREDITSHIELD_MIGRATION_DATABASE_URL",
-        "postgresql+psycopg://creditshield_migrator_login@db/creditshield",
+        "CREDITSHIELD_KEY_ADMIN_DATABASE_URL",
+        "postgresql+psycopg://creditshield_key_admin_login@db/creditshield",
     )
     monkeypatch.setenv("CREDITSHIELD_API_KEY_PEPPER", "too-short")
     with pytest.raises(ValueError, match="at least 32 characters"):
@@ -94,8 +143,8 @@ def test_new_raw_token_is_printed_once(
 ) -> None:
     token = "cs_test_0123456789ab_" + "x" * 43
     monkeypatch.setenv(
-        "CREDITSHIELD_MIGRATION_DATABASE_URL",
-        "postgresql+psycopg://creditshield_migrator_login:secret@db/creditshield",
+        "CREDITSHIELD_KEY_ADMIN_DATABASE_URL",
+        "postgresql+psycopg://creditshield_key_admin_login:secret@db/creditshield",
     )
     monkeypatch.setenv("CREDITSHIELD_API_KEY_PEPPER", "p" * 40)
 

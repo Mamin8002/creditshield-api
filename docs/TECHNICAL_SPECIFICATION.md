@@ -1,7 +1,7 @@
 # CreditShield Core + API — согласованная техническая спецификация
 
 **Версия документа:** 1.0-prep
-**Исходный нормативный источник:** `CreditShield-Agent.md`, редакция 6, SHA-256 `b6ff8d4663de696bb8f467443536b6c991bcf4142a7bc8cbf3e6bec4836e120e`
+**Исходный нормативный источник:** `CreditShield-Agent.md`, редакция 6, SHA-256 `809ed56538680fc20f55fcf23dba66983b6c6ae7c99ed29d05cd7519599b9ed3`
 **Аудит:** `CreditShield-Audit-v6.md`, 13.12.2026, SHA-256 `fafe6b7546e30bc6fee319f959dd3469e5065e0004e34f98c823d2037e92d3bd`
 **Статус:** согласованная проектная редакция для реализации; банковские/платформенные/инфраструктурные решения, помеченные как внешние, ещё не утверждены.
 
@@ -300,7 +300,7 @@ Idempotency-Key scoped по стабильной организации, integra
 
 ### 8.1. Source archive / import
 
-Допустим исходный ZIP `/home/kirill/Загрузки/GiveMeSomeCredit.zip`, но путь не вшивать. В текущем local root архив `GiveMeSomeCredit.zip` имеет SHA-256 `e7fab05b971f058cbf73df3839bae2e16ae366de41c142c55064344c0b9ccac8`, совпадающий с исходным ТЗ. Это подтверждает байтовое совпадение, не подпись допуска. Чтение по allowlist файлов и лимитам; не отправлять данные наружу.
+Допустим исходный ZIP `/home/kirill/Загрузки/GiveMeSomeCredit.zip`, но путь не вшивать. В текущем local root архив `GiveMeSomeCredit.zip` имеет SHA-256 `e7fab05b971f058cbf73df3839bae2e16ae366de41c142c55064344c0b9ccac8`, совпадающий с исходным ТЗ. Это подтверждает байтовое совпадение. Для local research/training дополнительно требуются записанный источник и подтверждённые terms-of-use, разрешающие конкретную цель; signed Data Owner manifest не требуется. Для production такой подписанный manifest обязателен и проверяется по production trust root. Пока BLK-004/005 и явная пользовательская пауза не сняты, ZIP payload не читать. Чтение после допуска — только по allowlist и лимитам; не отправлять данные наружу.
 
 - `cs-training.csv`: 150,000 rows, 10,026 positive + 139,974 negative, target `SeriousDlqin2yrs` — serious delinquency 90+ days in a two-year horizon. Исключить target и первый unnamed index из features.
 - `cs-test.csv`: 101,503 rows без label; только schema check/inference. Не обучать preprocessing и не вычислять quality metrics.
@@ -443,12 +443,13 @@ Trusted-artifact matrix:
 
 | Artifact | Required source/verification |
 |---|---|
-| GMSC ZIP | Agreed archive SHA + signed admission manifest from data owner |
+| GMSC ZIP — local research/training | SHA-256, recorded source/provenance, and confirmed terms-of-use permitting the specific local research/training use; no Data Owner signature or signed manifest required |
+| GMSC ZIP — production | Above provenance plus a signed Data Owner admission manifest verified against the production trust root, signer authority, scope, expiry and revocation |
 | Qwen GGUF | Fixed Unsloth revision + SHA + signed import manifest from model owner |
 | CreditShield risk model | Protected training hash/code hash + builder signature + model-owner approval |
 | OCI images | Trusted registry digest + SBOM/provenance + authorized CI signing identity |
 
-Do not assume vendor signatures. Verify signed internal manifest with artifact hash, permitted signers per environment, purpose and revocation. Correctly signed artifact by an unauthorized publisher is rejected. Test root allowed only on isolated lab profile, never production proof.
+Do not assume vendor signatures. For local GMSC research, do not impose a production signed-manifest gate: require exact SHA-256, recorded source and confirmed terms-of-use. Production admission additionally requires a signed internal manifest with artifact hash, permitted signers per environment, purpose and revocation. Correctly signed artifact by an unauthorized publisher is rejected. Test root allowed only on isolated lab profile, never production proof.
 
 ### 10.8. Implementation status of the storage/access subset (2026-12-14)
 
@@ -470,7 +471,7 @@ Implemented in the current repository:
 
 Verified locally by `make test-e2e` on a disposable PostgreSQL 17 Compose project: schema creation from empty, upgrade to head (`d4c8f19a2e73`), `alembic check`, downgrade/re-upgrade, same-bank cross-integration isolation for same-subject, NULL-subject and legacy-unattributed audit/outbox/deletion rows, GUC spoof attempt, credential lifecycle, concurrent revision/idempotency/job operations, stale-worker fencing, immutable-row triggers, transaction rollback and fail-closed retention (`2 passed`). `make ci` passes Ruff, strict mypy, 133 unit tests, 55 contract tests, OpenAPI freshness, documentation registry and worker lifecycle.
 
-Still pending and not represented as implemented: API business-route/use-case integration and per-operation authorization, worker polling/Qwen execution and lease renewal, outbox delivery/acknowledgement, organization limits, IP restrictions, mTLS, production KMS/HSM/secret-manager integration, schema-aware readiness, recovery quarantine/restore drills, external legal/CRM attestations and physical deletion/anonymization. The current `/health/ready` checks PostgreSQL reachability; it does not yet prove every dependency required by §10.4. The current worker process remains in standby. Acceptance IDs remain `NOT_TESTED` until their complete frozen acceptance command and evidence artifact pass.
+Runtime status update (implementation evidence only; normative requirements above are unchanged): the ASGI context/decision/revision/explanation routes are connected to a deterministic Core worker. Bank-supplied feature/reason provenance is stored against the immutable revision; the worker verifies evidence hashes, current tenant/revision and disclosure policy, persists a typed envelope and completes the job through the fenced PostgreSQL gate. Authenticated GET reconstructs the projection and reapplies current disclosure policy on every read. Complete evidence can yield VERIFIED/FACTS_ONLY; absent/insufficient provenance or bank decision timestamp produces neutral LIMITED without inferred claims. The basic explanation path does not require Qwen or a trained ML model. Remaining partial operations: delivery-token issuance, question/dialog answer lifecycle, scenario policy and bank callback authority/state mapping. The worker consumes explanation jobs, but the outbox dispatcher is not wired to the process and has no external sink. Still pending: complete permission-before-idempotency proof across every HTTP operation/replay surface, Qwen/GGUF CPU execution and dialogue evaluation, delivery-token issuance, question/Qwen answer generation, scenario policy, bank callback authority/state mapping, outbox sink delivery, organization limits, IP restrictions, mTLS, production KMS/HSM/secret-manager integration, target recovery/restore drills, external legal/CRM attestations, physical deletion/anonymization, and measured target capacity. `/health/ready` checks current database/policy dependencies but does not yet prove every dependency required by §10.4. Acceptance IDs remain `NOT_TESTED` until their complete frozen acceptance command and evidence artifact pass.
 
 ## 11. Usage, delivery, outbox and review lifecycle
 

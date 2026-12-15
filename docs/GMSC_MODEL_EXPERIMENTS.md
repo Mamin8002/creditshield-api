@@ -1,28 +1,28 @@
 # CreditShield GMSC — предрегистрация модельных экспериментов
 
 **Plan:** `creditshield-gmsc-risk-v1`
-**Статус:** `DRAFT_PENDING_MODEL_OWNER_APPROVAL`
+**Статус:** `PAUSED_BY_USER_PENDING_SOURCE_TERMS_AND_ISOLATION`
 **Acceptance:** R06, R07, R14, V5-09, SCN-01, SCN-04, SCN-13, SCN-14, SCN-15, SUP-005
-**Ограничение:** обработка payload и обучение запрещены до закрытия BLK-004, BLK-005 и BLK-011.
+**Ограничение:** действует явная пользовательская пауза: не читать ZIP payload, не обучать, не проводить реальные эксперименты и не открывать locked-final labels. `training_authorized=false`, `locked_final_evaluation_authorized=false`.
 
 ## 1. Назначение
 
 Модель оценивает только риск целевого события `SeriousDlqin2yrs=1`: серьёзная просрочка 90+ дней в двухлетнем горизонте. Это не вероятность отказа банка, не модель принятия кредитного решения и не источник официальной причины отказа. GMSC не содержит причин банковских отказов.
 
-План зафиксирован до любых экспериментов в `configs/ml/gmsc_preregistration.json`. Его SHA-256 выводится командой `make gmsc-model-plan-check` и должен быть записан в каждый экспериментальный результат. Это локальная предрегистрация Core + API, **не подпись и не утверждение Model Owner**. Внешнее утверждение R07 обязательно.
+План зафиксирован до любых экспериментов в `configs/ml/gmsc_preregistration.json`. Его SHA-256 выводится командой `make gmsc-model-plan-check` и должен быть записан в каждый экспериментальный результат. Это локальная предрегистрация Core + API, **не подпись и не утверждение Model Owner**. Критерии/допуски должны быть заморожены до экспериментов; Model Owner утверждает первую принятую версию модели, а не каждую экспериментальную итерацию.
 
 ## 2. Доступ к данным и запрет запуска
 
-На 2026-12-14 BLK-004, BLK-005 и BLK-011 остаются открытыми. Подписанный Data Owner admission manifest отсутствует; физическая изоляция трёх trust zones и независимые negative ACL tests не доказаны; точная предрегистрация не утверждена Model Owner. Проектное согласие на локальное hackathon исследование не заменяет эти три подтверждения. CSV/XLS payload не открывался. Поэтому реальные статистики, split packs, CV, обучение, поиск параметров, fit калибратора и финальная оценка не проводились и не должны запускаться.
+BLK-004 остаётся OPEN только потому, что точный source reference не записан и terms-of-use для local research/training не подтверждены. По r6 §6/A10/R14 row 478 signed Data Owner manifest требуется только для production, не для local research. BLK-005 остаётся OPEN: физическая изоляция трёх trust zones и независимые negative ACL tests не доказаны. BLK-011 относится к approval первой принятой/активируемой модели, не к permission каждому эксперименту. Никакого project-owner consent на data use не зафиксировано: действует `NOT_AUTHORIZED_USER_PAUSE`. CSV/XLS payload не открывался. Реальные статистики, split packs, CV, обучение, поиск параметров, fit калибратора и финальная оценка не проводились и не должны запускаться.
 
 Условия для первой реальной training-команды:
 
-1. BLK-004: подписанный владельцем данных манифест, привязанный к точному SHA-256 ZIP; проверены signer identity, trust root/allowlist, purpose, member scope, validity и revocation.
+1. BLK-004 (local): exact ZIP SHA-256, recorded source/reference and confirmed terms-of-use permitting the specific local research/training use. Signed Data Owner manifest is production-only.
 2. BLK-005: trusted preparation создаёт immutable development/calibration и locked-final packs с цепочкой source/member/pack hashes; training CI не имеет mount, credentials или filesystem/network path к raw ZIP и final labels; negative ACL tests действительно блокируют чтение.
-3. BLK-011: Model Owner утверждает эту предрегистрацию, baseline, tolerances, калибровку, критерии freeze и независимого evaluator.
+3. R07: before the first experiment, freeze baselines, metrics, tolerances and evaluation protocol. This is a prerequisite for experiment reproducibility, not a Model Owner preapproval gate. Model Owner approval applies to the first accepted/activated model after evaluation.
 4. ML dependencies закреплены в отдельной optional-группе `ml` и `uv.lock`; SHA lockfile и версии библиотек входят в run manifest. Текущий import smoke проверяет публичные классы, но не запускает fit и не доказывает готовность к обучению на реальном pack.
 
-`scripts/prepare_gmsc_data.py` и training runner fail-closed проверяют статус плана и все три внешние evidence references до чтения payload/pack. Read-only JSON с описанием mounts проверяется на целостность и соответствие профилю, но его поля являются декларативными и сами по себе не доказывают mount/ACL/credential isolation. Режимы файлов и каталогов `0400/0444/0700` также не доказывают физическое разделение процессов и хранилищ. BLK-005 требует независимых evidence и negative tests на целевой среде.
+`scripts/prepare_gmsc_data.py` и training runner fail-closed проверяют source/terms, physical isolation evidence и explicit training authorization до чтения payload/pack; signed Data Owner manifest и Model Owner preapproval не требуются для local experiments. Read-only JSON с описанием mounts проверяется на целостность и соответствие профилю, но его поля являются декларативными и сами по себе не доказывают mount/ACL/credential isolation. Режимы файлов и каталогов `0400/0444/0700` также не доказывают физическое разделение процессов и хранилищ. BLK-005 требует независимых evidence и negative tests на целевой среде.
 
 Наличие CLI, `training_authorized=false` или защитного Python-флага само по себе не является ACL. Реальное обучение запускается только в отдельной разрешённой training zone.
 
@@ -63,7 +63,7 @@ Calibration 15% не используется для выбора гиперпа
 
 Development CV model selection использует primary AP. Предварительные числовые gates указаны в JSON: минимум +0.005 AP над constant prior, maximum CV fold AP SD 0.015, ROC-AUC shortfall ≤0.01, Brier shortfall vs calibrated LR ≤0.002, Log Loss shortfall ≤0.01, ECE ≤0.02. Для сложной модели необходимо +0.002 AP над LR; в AP tie band 0.002 выбирается простая модель по порядку LR → EBM → CatBoost → LightGBM → XGBoost. Если ни одна модель не выполняет минимальный gain — release candidate отсутствует. CV после поиска — selection signal, а не unbiased estimate победителя; независимую оценку даёт только locked evaluator.
 
-Эти пороги — **предложенные значения для утверждения Model Owner**, а не уже утверждённые или достигнутые метрики. Их нельзя менять после просмотра результатов; изменение требует новой версии плана и ещё не открытого независимого набора.
+Эти пороги — **предложенные frozen criteria**, а не уже достигнутые метрики. Их необходимо заморозить до экспериментов; Model Owner утверждает первую принятую версию модели. Их нельзя менять после просмотра результатов; изменение требует новой версии плана и ещё не открытого независимого набора.
 
 ## 7. Калибровка
 

@@ -1,4 +1,4 @@
-"""Validate the frozen GMSC model plan without accessing the dataset."""
+"""Validate the frozen GMSC plan without opening compressed member payloads."""
 
 from __future__ import annotations
 

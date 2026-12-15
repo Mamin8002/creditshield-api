@@ -1,0 +1,10 @@
+{
+  "case": "disputed-data",
+  "description": "A client submits a review request disputing the supplied income field; this example records a request and does not claim that the bank accepted or resolved it.",
+  "source_example": "contracts/examples/review-create-request.json",
+  "category": "DATA_INCORRECT",
+  "reason_code": "INCOME_VALUE_DISPUTED",
+  "disputed_fields": ["MonthlyIncome"],
+  "synthetic_only": true,
+  "review_outcome": "NOT_CLAIMED"
+}

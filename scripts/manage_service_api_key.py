@@ -4,22 +4,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import sys
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-from creditshield.adapters.persistence.credentials import (
-    issue_api_key,
-    revoke_api_key,
-    rotate_api_key,
-)
-from creditshield.adapters.persistence.models import ServiceAPIKey
-from creditshield.adapters.persistence.scope import ServiceIdentity
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -48,6 +44,10 @@ def build_parser() -> argparse.ArgumentParser:
         "revoke", help="revoke a token after its replacement has been deployed"
     )
     revoke.add_argument("--credential-id", required=True, type=UUID)
+    commands.add_parser(
+        "check-access",
+        help="verify the operator connection can assume the dedicated key-admin role",
+    )
     return parser
 
 
@@ -60,25 +60,27 @@ def _expiry(days: int | None) -> datetime | None:
 
 
 def _required_environment() -> tuple[str, str]:
-    database_url = os.getenv("CREDITSHIELD_MIGRATION_DATABASE_URL", "")
+    database_url = os.getenv("CREDITSHIELD_KEY_ADMIN_DATABASE_URL", "")
     pepper = os.getenv("CREDITSHIELD_API_KEY_PEPPER", "")
     if not database_url:
-        raise ValueError("CREDITSHIELD_MIGRATION_DATABASE_URL is required")
+        raise ValueError("CREDITSHIELD_KEY_ADMIN_DATABASE_URL is required")
     if not database_url.startswith("postgresql+psycopg://"):
-        raise ValueError("CREDITSHIELD_MIGRATION_DATABASE_URL must use postgresql+psycopg")
+        raise ValueError("CREDITSHIELD_KEY_ADMIN_DATABASE_URL must use postgresql+psycopg")
+    if make_url(database_url).username != "creditshield_key_admin_login":
+        raise ValueError(
+            "CREDITSHIELD_KEY_ADMIN_DATABASE_URL must use creditshield_key_admin_login"
+        )
     if len(pepper) < 32:
         raise ValueError("CREDITSHIELD_API_KEY_PEPPER must contain at least 32 characters")
     return database_url, pepper
 
 
-def _identity(credential: ServiceAPIKey) -> ServiceIdentity:
-    return ServiceIdentity(
-        organization_id=credential.organization_id,
-        integration_id=credential.integration_id,
-        credential_id=credential.id,
-        environment=credential.environment,
-        permissions=frozenset(credential.permissions),
-    )
+def _token_material(environment: str, pepper: str) -> tuple[str, str, bytes, bytes]:
+    prefix = f"cs_{environment}_{secrets.token_hex(6)}"
+    token = f"{prefix}_{secrets.token_urlsafe(32)}"
+    verification_hash = hmac.new(pepper.encode(), token.encode("ascii"), hashlib.sha256).digest()
+    token_digest = hashlib.sha256(token.encode("ascii")).digest()
+    return prefix, token, verification_hash, token_digest
 
 
 def _validate_pepper_for_environment(environment: str, pepper: str) -> None:
@@ -97,63 +99,96 @@ async def _run_command(
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with sessions() as session, session.begin():
-            await session.execute(text("SET LOCAL ROLE creditshield_migrator"))
+            await session.execute(text("SET LOCAL ROLE creditshield_key_admin"))
+            if args.command == "check-access":
+                database_role = await session.scalar(text("SELECT current_user"))
+                if database_role != "creditshield_key_admin":
+                    raise PermissionError("operator connection did not assume key-admin role")
+                return {"database_role": database_role, "access": "ok"}
             if args.command == "issue":
+                expires_at = _expiry(args.expires_in_days)
                 permissions = {item.strip() for item in args.permissions.split(",") if item.strip()}
-                issued = await issue_api_key(
-                    session,
-                    organization_id=args.organization_id,
-                    integration_id=args.integration_id,
-                    permissions=permissions,
-                    environment=args.environment,
-                    pepper=pepper,
-                    expires_at=_expiry(args.expires_in_days),
+                prefix, token, verification_hash, token_digest = _token_material(
+                    args.environment, pepper
+                )
+                credential_id = await session.scalar(
+                    text("""SELECT creditshield.key_admin_issue(
+                        :organization_id, :integration_id, :key_prefix,
+                        :verification_hash, :token_digest, :environment,
+                        CAST(:permissions AS jsonb), :expires_at, NULL
+                    )"""),
+                    {
+                        "organization_id": args.organization_id,
+                        "integration_id": args.integration_id,
+                        "key_prefix": prefix,
+                        "verification_hash": verification_hash,
+                        "token_digest": token_digest,
+                        "environment": args.environment,
+                        "permissions": json.dumps(sorted(permissions)),
+                        "expires_at": expires_at,
+                    },
                 )
                 return {
-                    "credential_id": str(issued.credential_id),
+                    "credential_id": str(credential_id),
                     "environment": args.environment,
                     "permissions": sorted(permissions),
-                    "expires_at": issued.expires_at.isoformat() if issued.expires_at else None,
-                    "token": issued.token,
+                    "expires_at": expires_at.isoformat() if expires_at else None,
+                    "token": token,
                 }
 
-            credential = await session.scalar(
-                select(ServiceAPIKey)
-                .where(ServiceAPIKey.id == args.credential_id)
-                .with_for_update()
-            )
-            if credential is None:
-                raise ValueError("service credential was not found")
-            _validate_pepper_for_environment(credential.environment, pepper)
-            identity = _identity(credential)
             if args.command == "rotate":
-                rotated = await rotate_api_key(
-                    session,
-                    identity=identity,
-                    credential_id=credential.id,
-                    pepper=pepper,
-                    expires_at=_expiry(args.expires_in_days),
+                expires_at = _expiry(args.expires_in_days)
+                # The database function locks the source, intersects current grants,
+                # and performs insert + audit atomically under its definer owner.
+                source = (
+                    await session.execute(
+                        text("SELECT creditshield.key_admin_credential_environment(:id)"),
+                        {"id": args.credential_id},
+                    )
+                ).scalar_one_or_none()
+                if source is None:
+                    raise ValueError("service credential was not found")
+                _validate_pepper_for_environment(source, pepper)
+                prefix, token, verification_hash, token_digest = _token_material(source, pepper)
+                row = (
+                    (
+                        await session.execute(
+                            text("""SELECT * FROM creditshield.key_admin_rotate(
+                            :credential_id, :key_prefix, :verification_hash,
+                            :token_digest, :expires_at
+                        )"""),
+                            {
+                                "credential_id": args.credential_id,
+                                "key_prefix": prefix,
+                                "verification_hash": verification_hash,
+                                "token_digest": token_digest,
+                                "expires_at": expires_at,
+                            },
+                        )
+                    )
+                    .mappings()
+                    .one()
                 )
-                replacement_record = await session.scalar(
-                    select(ServiceAPIKey).where(ServiceAPIKey.id == rotated.credential_id)
-                )
-                if replacement_record is None:
-                    raise RuntimeError("replacement credential was not persisted")
                 return {
-                    "credential_id": str(rotated.credential_id),
-                    "rotated_from_id": str(credential.id),
-                    "environment": credential.environment,
-                    "permissions": sorted(replacement_record.permissions),
-                    "expires_at": rotated.expires_at.isoformat() if rotated.expires_at else None,
-                    "token": rotated.token,
+                    "credential_id": str(row["credential_id"]),
+                    "rotated_from_id": str(args.credential_id),
+                    "environment": row["environment"],
+                    "permissions": sorted(row["permissions"]),
+                    "expires_at": row["expires_at"].isoformat() if row["expires_at"] else None,
+                    "token": token,
                     "next_step": (
                         "Deploy and verify this token, then run revoke --credential-id "
-                        f"{credential.id}"
+                        f"{args.credential_id}"
                     ),
                 }
 
-            revoked = await revoke_api_key(session, identity=identity, credential_id=credential.id)
-            return {"credential_id": str(credential.id), "revoked": revoked}
+            revoked = await session.scalar(
+                text("SELECT creditshield.key_admin_revoke(:credential_id)"),
+                {"credential_id": args.credential_id},
+            )
+            if not revoked:
+                raise ValueError("service credential was not found")
+            return {"credential_id": str(args.credential_id), "revoked": bool(revoked)}
     finally:
         await engine.dispose()
 

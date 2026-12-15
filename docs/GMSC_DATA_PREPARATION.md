@@ -1,12 +1,12 @@
 # GiveMeSomeCredit: подготовка данных и границы доступа
 
-**Статус на 2026-12-14:** частичная инженерная подготовка. Проверены SHA-256 и ZIP metadata; содержимое CSV/XLS не открывалось. Полная подготовка реальных данных заблокирована BLK-004 и BLK-005. Обучение и независимая оценка не запускались.
+**Статус на 2026-12-14:** частичная инженерная подготовка. Проверены SHA-256 и ZIP metadata; содержимое CSV/XLS не открывалось. Полная подготовка реальных данных заблокирована BLK-004 и BLK-005. Пользовательская пауза запрещает чтение payload, обучение, эксперименты и открытие locked-final. `training_authorized=false`, `locked_final_evaluation_authorized=false`.
 
 ## 1. Нормативные требования
 
 Основной источник — `docs/TECHNICAL_SPECIFICATION.md`, §8.1–8.5 и §10.7. Приёмочные критерии — `R06`, `R07`, `R14`, `V5-09`, `SCN-13`, `SCN-14`, `SUP-005` в `docs/production-readiness.md`. Решение о трёх trust zones зафиксировано в `D-007`.
 
-Совпадение контрольной суммы подтверждает идентичность байтов, но **не разрешает обработку содержимого**. До снятия BLK-004 и BLK-005 разрешены только метаданные архива, разработка кода и тесты на явно синтетических фикстурах. Не читать, не распаковывать и не импортировать CSV/XLS из архива.
+Совпадение контрольной суммы подтверждает идентичность байтов, но **не разрешает обработку содержимого**. Для local research/training r6 §6/A10/R14 row 478 требует SHA-256, записанный источник и подтверждённые terms-of-use; signed Data Owner manifest нужен только для production. BLK-005 отдельно требует фактического доказательства physical ACL/mount/credential isolation. До снятия BLK-004/005 и снятия явной пользовательской паузы разрешены только метаданные архива, разработка кода и тесты на синтетических фикстурах. Не читать, не распаковывать и не импортировать CSV/XLS из архива.
 
 ## 2. Проверка ZIP без чтения содержимого
 
@@ -83,19 +83,23 @@ Allocator завершится ошибкой, если group constraints дел
 
 Группировка по canonical vector нужна, чтобы форматные варианты вроде `0.94` и `0.940` не оказались в разных частях. Это локальное решение `D-051`; чувствительность результата к raw-vs-canonical policy должна быть измерена на разрешённом датасете до freeze. Seed и хеши будущего split manifest должны фиксироваться.
 
-На development ещё потребуется 5-fold grouped stratified CV. Все fitted transforms — строго внутри train fold. Без надёжного borrower ID и decision dates временную независимость не заявлять. Реальные split packs пока не создавались; закрытая часть не открывалась.
+На development ещё потребуется 5-fold grouped stratified CV. Все fitted transforms — строго внутри train fold. Без надёжного borrower ID и decision dates временную независимость не заявлять. Закрытая часть не открывалась. При этом metadata-only inventory от 2026-12-15 обнаружил в `artifacts/private-data` файлы с именами `development.csv`, `calibration.csv`, `evaluator/locked_final.csv` и `gmsc/manifests/split_manifest.json`. Их содержимое, происхождение, хеши и соответствие текущей предрегистрации не проверялись. Поэтому утверждать, что split packs физически отсутствуют, больше нельзя; их валидность и допуск остаются `UNKNOWN/BLOCKED` до закрытия BLK-004/005.
+
+## 7.1. Metadata-only inventory anomaly (2026-12-15)
+
+Скрипт `scripts/audit_gmsc_artifact_presence.py` использует только `lstat`/метаданные файловой системы и сравнение имён. На момент проверки обнаружены четыре кандидата: три CSV-пака (`development.csv`, `calibration.csv`, `evaluator/locked_final.csv`) и `split_manifest.json`; model weights/artifacts не обнаружены. Файлы не открывались, не читались, не хешировались, не копировались и не изменялись. Результат `INCONSISTENT` означает только расхождение физического наличия файлов с прежними документами и paused preregistration. Он **не** подтверждает, кто и когда создал файлы, законность доступа, целостность/содержимое, подготовку по текущей методике, корректность разделения или физическую изоляцию. До установления provenance и ACL не использовать эти файлы.
 
 ## 7. Три trust zones и условия допуска
 
-1. **Trusted preparation:** после BLK-004 отдельная доверенная задача читает исходный ZIP по allowlist, проверяет schema/labels и строит неизменяемые манифесты с цепочкой source/member/pack hashes. Она создаёт отдельные development/calibration и locked final packs.
+1. **Trusted preparation:** после BLK-004 (exact SHA-256 + recorded source + confirmed terms-of-use) отдельная доверенная задача читает исходный ZIP по allowlist, проверяет schema/labels и строит неизменяемые манифесты с цепочкой source/member/pack hashes. Подписанный Data Owner manifest здесь не требуется; он обязателен для production. Задача создаёт отдельные development/calibration и locked final packs.
 2. **Training + working CI:** получает только development/calibration pack. Исходный ZIP, `cs-training.csv` до подготовки, locked storage и final labels физически недоступны; read-only/ACL/container mount и отрицательные тесты обязательны. Флаг в коде не является границей безопасности.
 3. **Independent evaluator:** отдельная роль/задача получает read-only доступ к locked final pack только по утверждённому R07 plan. Каждый run фиксирует commit SHA, data/model/config hash, goal и runner. Возвращается только агрегированный отчёт. После tuning по результатам требуется новый locked set.
 
 Для снятия блокеров необходимы:
 
-- **BLK-004 / R14:** подписанный владельцем данных манифест, привязанный к указанному ZIP SHA; идентификатор разрешённого signer, trust root/allowlist, purpose/environment/member scope, срок действия и revocation policy. Валидная подпись неизвестного/неразрешённого подписанта отклоняется.
-- **BLK-005 / V5-09:** технически отдельные raw/preparation, training и evaluator permissions; training CI без доступа к raw ZIP и locked pack; негативные тесты filesystem/mount/credential ACL; происхождение пакетов связано хешами.
-- **BLK-011 / R07:** утверждённый Model Owner план baseline, selection criteria, tolerances, calibration, freeze и открытия locked test.
+- **BLK-004 / R14 (local):** точный ZIP SHA-256, записанный источник/поставка и подтверждение terms-of-use, разрешающих локальное исследование и обучение. Не требовать Data Owner signature или signed manifest для local profile. Production profile отдельно требует signed Data Owner manifest, trusted signer/trust root, purpose/environment/member scope, expiry и revocation.
+- **BLK-005 / V5-09:** фактически отдельные raw/preparation, training и evaluator identities/resources; training CI без доступа к raw ZIP и locked pack; исполняемые негативные filesystem/mount/credential ACL tests и их логи; source→pack provenance связан хешами. Декларативная форма или конфигурация не заменяет техническое доказательство.
+- **BLK-011 / R07:** критерии и допуски должны быть заморожены до экспериментов. Model Owner утверждает первую принятую версию модели, а не каждую экспериментальную итерацию; locked-final доступ остаётся отдельным evaluator-only процессом после freeze по R07.
 - **BLK-012:** для проверки объяснения официальных причин требуется отдельная банковская разметка; GMSC не содержит причин отказа.
 
 ## 8. Выполненные автоматические проверки
@@ -106,4 +110,4 @@ Allocator завершится ошибкой, если group constraints дел
 - feature transform: все 96/98 поля, null-vs-zero, age zero, значения ratios выше 1, строгая валидация;
 - grouped split: воспроизводимость, приблизительная стратификация, raw/canonical duplicates, уникальное покрытие строк и негативный leakage test.
 
-Эти тесты проверяют механику, а не свойства настоящего GiveMeSomeCredit. `R06`, `R07`, `R14` и `V5-09` остаются `NOT_TESTED`; metadata audit не заменяет полную приёмку.
+Эти тесты проверяют механику, а не свойства настоящего GiveMeSomeCredit. `R06`, `R07`, `R14` и `V5-09` остаются `NOT_TESTED`; metadata audit не заменяет полную приёмку. Текущая пауза пользователя остаётся активной: не читать ZIP payload, не тренировать и не запускать эксперименты, не открывать locked-final labels.

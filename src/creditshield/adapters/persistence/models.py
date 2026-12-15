@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import (
@@ -27,6 +29,94 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from creditshield.adapters.persistence.base import Base
+from creditshield.core.explanations import DisclosurePolicy as CoreDisclosurePolicy
+
+DISCLOSURE_POLICY_JSON_FIELDS = frozenset(
+    {
+        "version",
+        "allowed_permission_ids",
+        "allowed_source_ids",
+        "allowed_fact_fields",
+        "allowed_reason_codes",
+        "allowed_risk_codes",
+        "allowed_model_versions",
+        "allowed_profile_versions",
+        "allowed_catalog_versions",
+        "allowed_recommendation_codes",
+        "max_raw_ratio_by_field",
+        "allow_official_reasons",
+        "allow_model_factors",
+        "editable_scenario_fields",
+    }
+)
+
+
+def disclosure_policy_from_json(payload: dict[str, Any]) -> CoreDisclosurePolicy:
+    """Validate the persisted policy document and map it to the Core value type.
+
+    The JSON contract is deliberately closed. Decimal maxima are encoded as
+    strings so policy thresholds never pass through binary floating point.
+    """
+
+    if type(payload) is not dict or set(payload) != DISCLOSURE_POLICY_JSON_FIELDS:
+        raise ValueError("disclosure policy JSON must contain exactly the supported fields")
+
+    def string_set(field: str) -> frozenset[str]:
+        values = payload[field]
+        if type(values) is not list or any(
+            type(value) is not str or not value.strip() for value in values
+        ):
+            raise ValueError(f"disclosure policy {field} must be an array of non-empty strings")
+        if len(set(values)) != len(values):
+            raise ValueError(f"disclosure policy {field} must not contain duplicates")
+        return frozenset(values)
+
+    maxima = payload["max_raw_ratio_by_field"]
+    if type(maxima) is not dict:
+        raise ValueError("disclosure policy max_raw_ratio_by_field must be an object")
+    parsed_maxima: list[tuple[str, Decimal]] = []
+    for field, raw_value in maxima.items():
+        if (
+            type(field) is not str
+            or not field.strip()
+            or type(raw_value) is not str
+            or re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", raw_value) is None
+        ):
+            raise ValueError("disclosure policy raw ratio maxima must use string keys and values")
+        try:
+            value = Decimal(raw_value)
+        except InvalidOperation as exc:
+            raise ValueError(
+                "disclosure policy raw ratio maximum must be a decimal string"
+            ) from exc
+        if not value.is_finite() or value <= 1:
+            raise ValueError(
+                "disclosure policy raw ratio maxima must be finite and greater than one"
+            )
+        parsed_maxima.append((field, value))
+
+    if (
+        type(payload["allow_official_reasons"]) is not bool
+        or type(payload["allow_model_factors"]) is not bool
+    ):
+        raise ValueError("disclosure policy switches must be booleans")
+
+    return CoreDisclosurePolicy(
+        version=payload["version"],
+        allowed_permission_ids=string_set("allowed_permission_ids"),
+        allowed_source_ids=string_set("allowed_source_ids"),
+        allowed_fact_fields=string_set("allowed_fact_fields"),
+        allowed_reason_codes=string_set("allowed_reason_codes"),
+        allowed_risk_codes=string_set("allowed_risk_codes"),
+        allowed_model_versions=string_set("allowed_model_versions"),
+        allowed_profile_versions=string_set("allowed_profile_versions"),
+        allowed_catalog_versions=string_set("allowed_catalog_versions"),
+        allowed_recommendation_codes=string_set("allowed_recommendation_codes"),
+        max_raw_ratio_by_field=tuple(sorted(parsed_maxima)),
+        allow_official_reasons=payload["allow_official_reasons"],
+        allow_model_factors=payload["allow_model_factors"],
+        editable_scenario_fields=string_set("editable_scenario_fields"),
+    )
 
 
 class TimestampMixin:
@@ -887,9 +977,14 @@ class OutboxEvent(Base, TimestampMixin):
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="PENDING")
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="8")
     available_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    locked_by: Mapped[str | None] = mapped_column(String(120))
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fencing_token: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    last_error_code: Mapped[str | None] = mapped_column(String(80))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
         ForeignKeyConstraint(
@@ -902,14 +997,37 @@ class OutboxEvent(Base, TimestampMixin):
             ["creditshield.subjects.organization_id", "creditshield.subjects.id"],
             ondelete="RESTRICT",
         ),
-        CheckConstraint("status IN ('PENDING','DELIVERED','DEAD')", name="status_valid"),
+        CheckConstraint(
+            "status IN ('PENDING','RUNNING','DELIVERED','DEAD','SUPERSEDED')",
+            name="status_valid",
+        ),
+        CheckConstraint(
+            "attempts >= 0 AND max_attempts > 0 AND fencing_token >= 0",
+            name="attempts_valid",
+        ),
         Index("ix_outbox_pending", "status", "available_at"),
+        Index(
+            "ix_outbox_dispatch_claim",
+            "status",
+            "available_at",
+            "created_at",
+            postgresql_where=text("event_type = 'explanation.ready'"),
+        ),
         Index(
             "ix_outbox_org_integration_status_available",
             "organization_id",
             "integration_id",
             "status",
             "available_at",
+        ),
+        Index(
+            "uq_outbox_ready_business_event",
+            "organization_id",
+            text("(payload->>'decision_id')"),
+            text("(payload->>'revision_id')"),
+            text("(payload->>'result_version')"),
+            unique=True,
+            postgresql_where=text("event_type = 'explanation.ready'"),
         ),
     )
 
@@ -989,5 +1107,51 @@ class DeletionRequest(Base, TimestampMixin):
             "organization_id",
             "integration_id",
             "subject_id",
+        ),
+    )
+
+
+class DisclosurePolicy(Base, TimestampMixin):
+    """Immutable, versioned disclosure rules for one organization integration."""
+
+    __tablename__ = "disclosure_policies"
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    integration_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    version: Mapped[str] = mapped_column(String(96), primary_key=True)
+    policy_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    policy_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="DRAFT")
+    effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "integration_id"],
+            ["creditshield.integrations.organization_id", "creditshield.integrations.id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("version = policy_json ->> 'version'", name="version_matches_json"),
+        CheckConstraint("policy_sha256 ~ '^[0-9a-f]{64}$'", name="sha256_format"),
+        CheckConstraint("status IN ('DRAFT','ACTIVE','REVOKED')", name="status_valid"),
+        CheckConstraint(
+            "expires_at IS NULL OR expires_at > effective_at", name="expiry_after_effective"
+        ),
+        CheckConstraint("actor_type IN ('ADMIN','SYSTEM')", name="actor_type_valid"),
+        CheckConstraint("length(btrim(actor_id)) > 0", name="actor_id_nonempty"),
+        Index(
+            "uq_disclosure_policies_one_active",
+            "organization_id",
+            "integration_id",
+            unique=True,
+            postgresql_where=text("status = 'ACTIVE'"),
+        ),
+        Index(
+            "ix_disclosure_policies_current_lookup",
+            "organization_id",
+            "integration_id",
+            "effective_at",
+            postgresql_where=text("status = 'ACTIVE'"),
         ),
     )

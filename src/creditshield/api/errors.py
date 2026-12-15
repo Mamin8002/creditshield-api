@@ -4,7 +4,6 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from creditshield.adapters.logging import log_event
 from creditshield.api.middleware import current_request_id
 
 
@@ -69,11 +68,13 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, _exc: Exception) -> JSONResponse:
         logger = request.app.state.logger
-        log_event(
-            logger,
+        logger.error(
             "request_failed",
-            request_id=current_request_id.get(),
-            error_code="INTERNAL_ERROR",
+            extra={
+                "event": "request_failed",
+                "request_id": current_request_id.get(),
+                "error_code": "INTERNAL_ERROR",
+            },
         )
         return JSONResponse(
             status_code=500,

@@ -1,6 +1,7 @@
 """Environment configuration. Secrets are represented by SecretStr and never logged."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import SecretStr, field_validator, model_validator
@@ -37,6 +38,8 @@ class Settings(BaseSettings):
     database_pool_size: int = 5
     database_max_overflow: int = 5
     database_connect_timeout_seconds: int = 5
+    recovery_marker_path: Path = Path("/var/lib/creditshield/recovery/quarantine.json")
+    recovery_journal_path: Path = Path("/var/lib/creditshield/recovery/journal.jsonl")
 
     @field_validator("database_url")
     @classmethod
@@ -63,6 +66,12 @@ class Settings(BaseSettings):
             raise ValueError("database_max_overflow cannot be negative")
         if self.database_connect_timeout_seconds < 1:
             raise ValueError("database_connect_timeout_seconds must be greater than zero")
+        if (
+            not self.recovery_marker_path.is_absolute()
+            or not self.recovery_journal_path.is_absolute()
+            or self.recovery_marker_path == self.recovery_journal_path
+        ):
+            raise ValueError("recovery marker and journal must be distinct absolute paths")
         if self.environment in {"staging", "production"}:
             database_url = self.database_url.get_secret_value()
             if "local-" in database_url or "change-me" in database_url:

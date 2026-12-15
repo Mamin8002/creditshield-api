@@ -174,6 +174,22 @@ def test_model_bundle_verifier_refuses_self_asserted_signature_status(tmp_path: 
         check_bundle_manifest(manifest_path)
 
 
+def test_model_bundle_verifier_rejects_duplicate_json_object_keys(tmp_path: Path) -> None:
+    root = tmp_path / "bundle"
+    root.mkdir(mode=0o700)
+    manifest = _manifest(root)
+    serialized = _canonical(manifest).decode("utf-8")
+    serialized = serialized.replace(
+        '"model_version":', '"model_version":"shadow", "model_version":', 1
+    )
+    manifest_path = root / "manifest.json"
+    manifest_path.write_text(serialized, encoding="utf-8")
+    manifest_path.chmod(0o600)
+
+    with pytest.raises(ValueError, match="duplicate JSON object key: model_version"):
+        check_bundle_manifest(manifest_path)
+
+
 def test_model_bundle_verifier_fails_closed_for_activation_status(tmp_path: Path) -> None:
     root = tmp_path / "bundle"
     root.mkdir(mode=0o700)

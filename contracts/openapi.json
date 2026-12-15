@@ -166,11 +166,80 @@
             "title": "Code",
             "type": "string"
           },
+          "explanation": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Explanation"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Observed At"
+          },
+          "permission_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Permission Id"
+          },
+          "resource_version": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resource Version"
+          },
           "source_record_ref": {
             "maxLength": 160,
             "minLength": 1,
             "title": "Source Record Ref",
             "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
           }
         },
         "required": [
@@ -578,7 +647,7 @@
         "additionalProperties": false,
         "properties": {
           "context_version": {
-            "const": 1,
+            "minimum": 1,
             "title": "Context Version",
             "type": "integer"
           },
@@ -1776,6 +1845,115 @@
           "value"
         ],
         "title": "FactProjection",
+        "type": "object"
+      },
+      "FeatureEvidenceReference": {
+        "additionalProperties": false,
+        "description": "Opaque bank provenance for one exact feature field; contains no feature value.",
+        "properties": {
+          "catalog_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Catalog Version"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Explanation"
+          },
+          "field": {
+            "enum": [
+              "RevolvingUtilizationOfUnsecuredLines",
+              "age",
+              "NumberOfTime30-59DaysPastDueNotWorse",
+              "DebtRatio",
+              "MonthlyIncome",
+              "NumberOfOpenCreditLinesAndLoans",
+              "NumberOfTimes90DaysLate",
+              "NumberRealEstateLoansOrLines",
+              "NumberOfTime60-89DaysPastDueNotWorse",
+              "NumberOfDependents"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "permission_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Permission Id",
+            "type": "string"
+          },
+          "resource_version": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Resource Version",
+            "type": "string"
+          },
+          "source_ref": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "const": "percent",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "field",
+          "source_ref",
+          "observed_at",
+          "resource_version",
+          "permission_id"
+        ],
+        "title": "FeatureEvidenceReference",
         "type": "object"
       },
       "FreeQuestionRequest": {
@@ -3496,6 +3674,14 @@
             "description": "Stable bank-side decision identity; required by the approved usage profile.",
             "title": "External Decision Id"
           },
+          "feature_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureEvidenceReference"
+            },
+            "maxItems": 10,
+            "title": "Feature Evidence",
+            "type": "array"
+          },
           "official_reason_refs": {
             "items": {
               "$ref": "#/components/schemas/BankReasonReference"
@@ -3851,7 +4037,7 @@
     }
   },
   "info": {
-    "description": "REST API major version v1. This is an integration design contract. Only the health operations are enabled by the current runtime; all /v1 operations remain contract-only until their implementation phases. No billing, bank approval model or bank adapter is implied.",
+    "description": "REST API major version v1 and integration design contract. Runtime status is declared per operation: implemented routes persist trusted contexts, decisions/revisions, enqueue jobs, and support dialog/review create/read; partial routes deliberately return limited or unavailable results until typed evidence, delivery-token issuance, Qwen answering, scenario policy, and bank event authority are approved and integrated. The worker remains standby. No billing, bank approval model or bank adapter is implied.",
     "title": "CreditShield Core + API",
     "version": "1.0.0",
     "x-contract-revision": "1"
@@ -4078,14 +4264,6 @@
                 "description": "Major REST API version selected by the /v1 path prefix.",
                 "schema": {
                   "const": "1",
-                  "type": "string"
-                }
-              },
-              "Location": {
-                "description": "Canonical URI of the created resource (example: /v1/decision-contexts/ctx_demo_01).",
-                "schema": {
-                  "format": "uri-reference",
-                  "minLength": 1,
                   "type": "string"
                 }
               },
@@ -4467,7 +4645,7 @@
         ],
         "x-creditshield-idempotency-context-ref-source": "none",
         "x-creditshield-idempotency-target": null,
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "implemented",
         "x-required-permission": "contexts:write"
       }
     },
@@ -4538,14 +4716,6 @@
                 "description": "Major REST API version selected by the /v1 path prefix.",
                 "schema": {
                   "const": "1",
-                  "type": "string"
-                }
-              },
-              "Location": {
-                "description": "Canonical URI of the created resource (example: /v1/decisions/dec_demo_01).",
-                "schema": {
-                  "format": "uri-reference",
-                  "minLength": 1,
                   "type": "string"
                 }
               },
@@ -4927,7 +5097,7 @@
         ],
         "x-creditshield-idempotency-context-ref-source": "Decision-Context-Id",
         "x-creditshield-idempotency-target": null,
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "implemented",
         "x-required-permission": "decisions:write"
       }
     },
@@ -5368,7 +5538,7 @@
         ],
         "x-creditshield-idempotency-context-ref-source": "stored_context_for_target_revision",
         "x-creditshield-idempotency-target": "decision_id",
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "implemented",
         "x-required-permission": "explanations:create"
       }
     },
@@ -5456,14 +5626,6 @@
                 "description": "Major REST API version selected by the /v1 path prefix.",
                 "schema": {
                   "const": "1",
-                  "type": "string"
-                }
-              },
-              "Location": {
-                "description": "Canonical URI of the created resource (example: /v1/decisions/dec_demo_01/revisions/rev_demo_02).",
-                "schema": {
-                  "format": "uri-reference",
-                  "minLength": 1,
                   "type": "string"
                 }
               },
@@ -5845,7 +6007,7 @@
         ],
         "x-creditshield-idempotency-context-ref-source": "Decision-Context-Id",
         "x-creditshield-idempotency-target": "decision_id",
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "implemented",
         "x-required-permission": "decisions:revise"
       }
     },
@@ -6288,7 +6450,7 @@
         "tags": [
           "dialogs"
         ],
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "implemented",
         "x-required-permission": "dialogs:read"
       }
     },
@@ -6862,7 +7024,7 @@
         "tags": [
           "explanations"
         ],
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "partial",
         "x-required-permission": "explanations:read"
       }
     },
@@ -6982,14 +7144,6 @@
                 "description": "Major REST API version selected by the /v1 path prefix.",
                 "schema": {
                   "const": "1",
-                  "type": "string"
-                }
-              },
-              "Location": {
-                "description": "Canonical URI of the created resource (example: /v1/receipts/receipt_demo_01).",
-                "schema": {
-                  "format": "uri-reference",
-                  "minLength": 1,
                   "type": "string"
                 }
               },
@@ -7371,7 +7525,7 @@
         ],
         "x-creditshield-idempotency-context-ref-source": "stored_context_for_target_revision",
         "x-creditshield-idempotency-target": "explanation_id",
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "partial",
         "x-required-permission": "delivery:confirm"
       }
     },
@@ -7497,14 +7651,6 @@
                 "description": "Major REST API version selected by the /v1 path prefix.",
                 "schema": {
                   "const": "1",
-                  "type": "string"
-                }
-              },
-              "Location": {
-                "description": "Canonical URI of the created resource (example: /v1/dialogs/dialog_demo_01).",
-                "schema": {
-                  "format": "uri-reference",
-                  "minLength": 1,
                   "type": "string"
                 }
               },
@@ -7886,7 +8032,7 @@
         ],
         "x-creditshield-idempotency-context-ref-source": "stored_context_for_target_revision",
         "x-creditshield-idempotency-target": "explanation_id",
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "partial",
         "x-required-permission": "dialogs:write"
       }
     },
@@ -7962,14 +8108,6 @@
                 "description": "Major REST API version selected by the /v1 path prefix.",
                 "schema": {
                   "const": "1",
-                  "type": "string"
-                }
-              },
-              "Location": {
-                "description": "Canonical URI of the created resource (example: /v1/reviews/review_demo_01).",
-                "schema": {
-                  "format": "uri-reference",
-                  "minLength": 1,
                   "type": "string"
                 }
               },
@@ -8351,7 +8489,7 @@
         ],
         "x-creditshield-idempotency-context-ref-source": "stored_context_for_target_revision",
         "x-creditshield-idempotency-target": "explanation_id",
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "implemented",
         "x-required-permission": "reviews:create"
       }
     },
@@ -8811,7 +8949,7 @@
         ],
         "x-creditshield-idempotency-context-ref-source": "stored_context_for_target_revision",
         "x-creditshield-idempotency-target": "explanation_id",
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "partial",
         "x-required-permission": "scenarios:write"
       }
     },
@@ -9248,7 +9386,7 @@
         "tags": [
           "reviews"
         ],
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "implemented",
         "x-required-permission": "reviews:read"
       }
     },
@@ -9706,7 +9844,7 @@
         ],
         "x-creditshield-idempotency-context-ref-source": "stored_context_for_target_revision",
         "x-creditshield-idempotency-target": "review_id",
-        "x-creditshield-runtime-status": "contract-only",
+        "x-creditshield-runtime-status": "partial",
         "x-required-permission": "reviews:events:write"
       }
     }

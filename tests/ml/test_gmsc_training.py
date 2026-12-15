@@ -156,6 +156,18 @@ def test_training_split_manifest_is_bound_to_exact_development_pack(tmp_path) ->
     assert digest == hashlib.sha256(manifest_path.read_bytes()).hexdigest()
 
 
+def test_training_output_directory_must_be_fresh_and_private(tmp_path) -> None:
+    output = tmp_path / "run-output"
+    output.mkdir(mode=0o700)
+    output.chmod(0o700)
+
+    training._validate_output_directory(output)
+
+    (output / "previous-run.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="must be empty"):
+        training._validate_output_directory(output)
+
+
 def test_training_split_manifest_rejects_pack_hash_mismatch(tmp_path) -> None:
     manifest_path = tmp_path / "split_manifest.json"
     payload = _valid_split_manifest("0" * 64)
@@ -240,7 +252,7 @@ def test_training_runner_fails_before_reading_any_pack_without_external_approval
     plan = load_plan()
     assert plan["approval"]["training_authorized"] is False
 
-    with pytest.raises(PermissionError, match="blocked by BLK-004/005/011"):
+    with pytest.raises(PermissionError, match="confirmed terms-of-use"):
         training.run_development_cv(
             tmp_path / "development.csv",
             tmp_path / "output",
