@@ -6,9 +6,13 @@ The specification defines monthly decision-volume scenarios of 100,000, 500,000,
 
 ## Frozen workload profile
 
-The `scripts/load_test.py` harness requires a versioned profile containing the monthly volume, peak RPS, duration, concurrency, timeout, seed, minimum completed requests, allowed error fraction, workload kind, synthetic data classification, request mix, messages per decision, context length, concurrent dialogues and retry rate. It classifies accepted, completed, rejected, expired and queued separately. The profile must be frozen before a run and must target an approved loopback/private endpoint. Real customer traffic is not an allowed load-test input.
+The `scripts/load_test.py` harness requires a `creditshield-load-profile-v2` JSON profile. It contains a stable profile ID and freezes the exact target origin, target environment, monthly volume, peak RPS, duration, concurrency, timeout, seed, minimum completed logical requests, allowed error fraction, workload kind, synthetic data classification, weighted request mix, messages per decision, context length, concurrent dialogues and retry rate. The runner rejects unknown fields, hashes the profile and checks that its source file is unchanged when the run finishes.
 
-Run with:
+Every profile must declare a target. Use `LOOPBACK_SYNTHETIC` with a loopback address or `localhost` for local tests. A private IP must be declared as `APPROVED_PRIVATE_SYNTHETIC`, include the approval reference, and be accompanied by the operator's `--allow-private-test-target` flag. Private ranges are limited to RFC 1918 IPv4 and IPv6 unique-local addresses. The command-line `LOAD_BASE_URL` must exactly match the origin in the profile. Public/reserved addresses, production/staging DNS names and real customer traffic are outside the runner's allowed scope. Request bodies must be synthetic and explicitly marked `synthetic=true`.
+
+The scheduler creates `floor(peak_rps × duration_seconds)` primary HTTP attempt slots. Retries reuse the preceding logical request's idempotency key and consume a slot; result-poll GETs are additional traffic. The report therefore records scheduled primary slots, unique logical requests and actual HTTP attempts separately. The error budget is calculated over all actual HTTP attempts, including polling. The reported retry fraction is retries divided by scheduled primary slots. The completion floor counts unique logical requests whose final response is `completed`.
+
+Run with a reviewed, frozen profile:
 
 ```bash
 make test-load LOAD_PROFILE=path/to/frozen-profile.json \
@@ -16,7 +20,11 @@ make test-load LOAD_PROFILE=path/to/frozen-profile.json \
   LOAD_OUTPUT=artifacts/load-test.json
 ```
 
-The example path is illustrative; create and review a valid synthetic profile before execution. Preserve the generated report as SHA-bound evidence.
+The profile's `target.base_url` must be the same origin as `LOAD_BASE_URL`. For an approved private test IP, add the profile's `APPROVED_PRIVATE_SYNTHETIC` environment and approval reference, then set `LOAD_EXTRA_ARGS=--allow-private-test-target`. Preserve the generated report as SHA-bound evidence.
+
+The report contains separate ingress and final counts for accepted, completed, rejected, expired and queued operations. For asynchronous routes, declare a `result_poll` object in each relevant request-mix item. It pins a local GET path with `{resource_id}`, the JSON pointer that reads the returned job ID, and a bounded polling interval/timeout. The runner follows that job until it reaches a terminal state or the deadline expires. Poll requests contribute to HTTP latency and the error budget; a poll timeout leaves the item accepted/queued and does not create a completed result sample.
+
+The report records HTTP request latency, ingress-to-result time from the first request through the final completed result, queue delay, errors, timeouts, retries, polling and final template fallback. `result` passes only when both the predeclared error budget and minimum completed-request count pass. A queued/accepted response is not treated as a completed result, and a FACTS_ONLY load run cannot establish Qwen chat quality.
 
 ## Capacity dimensions
 
@@ -24,4 +32,4 @@ Estimate database connection budgets across API and worker replicas, query/trans
 
 ## Current measurement gaps
 
-No load result or target hardware profile is available. No accepted ML model or real Qwen runtime exists. The deterministic Core worker consumes explanation jobs, but the outbox dispatcher is not wired to its process and no external sink is configured. Therefore there is no evidence for a capacity number or safe production replica count. Infrastructure and product owners must approve the peak workload and SLOs after measurement. See [scaling](scaling.md) and [benchmarks](benchmarks.md).
+No load result or target hardware profile is available. No accepted ML model or real Qwen runtime exists. The deterministic Core worker consumes explanation jobs, but the outbox dispatcher is not wired to its process and no external sink is configured. Therefore there is no evidence for a capacity number or safe production replica count. The load harness's PASS is limited to the exact synthetic profile and its two gates; it never sets `capacity_evidence=true`. Infrastructure and product owners must approve the peak workload and SLOs after measurement. See [scaling](scaling.md) and [benchmarks](benchmarks.md).
