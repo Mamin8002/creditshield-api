@@ -3,6 +3,9 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 import math
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 
 import main
 from model import FEATURES, RiskModel
@@ -151,6 +154,87 @@ def test_no_official_reasons_never_claims_what_bank_did():
     assert "банк не предоставил" not in answer.lower()
     assert answer.count("Точная причина решения банка неизвестна.") == 1
     assert "В полученном запросе официальные причины банка не указаны." in answer
+
+
+def test_inactive_dialog_expires_after_ttl(monkeypatch):
+    monkeypatch.setattr(main, "RiskModel", lambda _path: FakeRiskModel())
+    monkeypatch.setattr(main, "LocalQwen", lambda _path: FakeQwen())
+    monkeypatch.setattr(main, "DIALOG_TTL_SECONDS", 60)
+    payload_features = {
+        "RevolvingUtilizationOfUnsecuredLines": 0.30,
+        "age": 42,
+        "NumberOfTime30-59DaysPastDueNotWorse": 0,
+        "DebtRatio": 0.25,
+        "MonthlyIncome": None,
+        "NumberOfOpenCreditLinesAndLoans": 7,
+        "NumberOfTimes90DaysLate": 0,
+        "NumberRealEstateLoansOrLines": 1,
+        "NumberOfTime60-89DaysPastDueNotWorse": 0,
+        "NumberOfDependents": 1,
+    }
+
+    with TestClient(main.app) as client:
+        response = client.post("/explain", json={"features": payload_features})
+        assert response.status_code == 200
+        dialog_id = response.json()["dialog_id"]
+        current_time = main.time.time()
+        monkeypatch.setattr(main.time, "time", lambda: current_time + 61)
+
+        expired = client.post("/chat", json={"dialog_id": dialog_id, "message": "Продолжить диалог"})
+        assert expired.status_code == 404
+        assert dialog_id not in main.app.state.dialogs
+
+
+def test_concurrent_messages_keep_dialog_history_consistent(monkeypatch):
+    monkeypatch.setattr(main, "RiskModel", lambda _path: FakeRiskModel())
+    qwen = FakeQwen()
+    original_generate = qwen.generate
+    guard = Lock()
+    activity = {"active": 0, "max_active": 0}
+
+    def slow_generate(context, history, user_message):
+        with guard:
+            activity["active"] += 1
+            activity["max_active"] = max(activity["max_active"], activity["active"])
+        try:
+            time.sleep(0.05)
+            return original_generate(context, history, user_message)
+        finally:
+            with guard:
+                activity["active"] -= 1
+
+    qwen.generate = slow_generate
+    monkeypatch.setattr(main, "LocalQwen", lambda _path: qwen)
+    payload_features = {
+        "RevolvingUtilizationOfUnsecuredLines": 0.30,
+        "age": 42,
+        "NumberOfTime30-59DaysPastDueNotWorse": 0,
+        "DebtRatio": 0.25,
+        "MonthlyIncome": None,
+        "NumberOfOpenCreditLinesAndLoans": 7,
+        "NumberOfTimes90DaysLate": 0,
+        "NumberRealEstateLoansOrLines": 1,
+        "NumberOfTime60-89DaysPastDueNotWorse": 0,
+        "NumberOfDependents": 1,
+    }
+
+    with TestClient(main.app) as client:
+        created = client.post("/explain", json={"features": payload_features})
+        assert created.status_code == 200
+        dialog_id = created.json()["dialog_id"]
+        activity["max_active"] = 0
+
+        def send(message):
+            return client.post("/chat", json={"dialog_id": dialog_id, "message": message})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(send, ["Вопрос первый", "Вопрос второй"]))
+
+        assert [response.status_code for response in responses] == [200, 200]
+        assert activity["max_active"] == 1
+        history = main.app.state.dialogs[dialog_id]["history"]
+        assert len(history) == 5
+        assert [history[index]["role"] for index in range(1, 5)] == ["user", "assistant", "user", "assistant"]
 
 
 def test_official_reasons_are_preserved_as_supplied():

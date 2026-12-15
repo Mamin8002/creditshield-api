@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "model_bundle.joblib"
 QWEN_PATH = ROOT / "models" / "Qwen3-1.7B-Q4_K_M.gguf"
 DIALOG_LIMIT = 500
+DIALOG_TTL_SECONDS = 30 * 60
 HISTORY_LIMIT = 12
 
 
@@ -85,10 +86,27 @@ def _public_risk(prediction: dict[str, Any]) -> dict[str, Any]:
 def _store_dialog(request, dialog_id: str, record: dict[str, Any]) -> None:
     dialogs = request.app.state.dialogs
     with request.app.state.dialog_lock:
+        record["last_activity"] = time.time()
         dialogs[dialog_id] = record
         dialogs.move_to_end(dialog_id)
         while len(dialogs) > DIALOG_LIMIT:
             dialogs.popitem(last=False)
+
+
+def _get_dialog(request, dialog_id: str) -> dict[str, Any] | None:
+    """Return a live dialog and discard it after the inactivity TTL."""
+    dialogs = request.app.state.dialogs
+    with request.app.state.dialog_lock:
+        record = dialogs.get(dialog_id)
+        if record is None:
+            return None
+        last_activity = record.get("last_activity", record.get("created_at", 0))
+        if time.time() - last_activity > DIALOG_TTL_SECONDS:
+            dialogs.pop(dialog_id, None)
+            return None
+        record["last_activity"] = time.time()
+        dialogs.move_to_end(dialog_id)
+        return record
 
 
 @app.get("/health", summary="Состояние API и моделей")
@@ -132,6 +150,7 @@ def explain(payload: ExplainRequest, request: Request):
         "context": context,
         "history": [{"role": "assistant", "content": explanation}],
         "created_at": time.time(),
+        "lock": RLock(),
     })
     return {
         "dialog_id": dialog_id,
@@ -148,10 +167,20 @@ def explain(payload: ExplainRequest, request: Request):
 @app.post("/chat", summary="Продолжить диалог по заявке")
 def chat(payload: ChatRequest, request: Request):
     risk_model, qwen = _get_state(request)
-    with request.app.state.dialog_lock:
-        record = request.app.state.dialogs.get(payload.dialog_id)
+    record = _get_dialog(request, payload.dialog_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Диалог не найден или срок его хранения в памяти завершился.")
+
+    # A per-dialog lock prevents concurrent requests from overwriting one another's
+    # history while allowing independent dialogs to proceed without a global lock.
+    with record["lock"]:
+        with request.app.state.dialog_lock:
+            if request.app.state.dialogs.get(payload.dialog_id) is not record:
+                raise HTTPException(status_code=404, detail="Диалог больше недоступен.")
+        return _chat_with_record(payload, request, risk_model, qwen, record)
+
+
+def _chat_with_record(payload: ChatRequest, request: Request, risk_model, qwen, record: dict[str, Any]):
 
     scenario = None
     if payload.feature_changes:
