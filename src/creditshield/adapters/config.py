@@ -1,8 +1,10 @@
 """Environment configuration. Secrets are represented by SecretStr and never logged."""
 
 from functools import lru_cache
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -40,6 +42,9 @@ class Settings(BaseSettings):
     database_connect_timeout_seconds: int = 5
     recovery_marker_path: Path = Path("/var/lib/creditshield/recovery/quarantine.json")
     recovery_journal_path: Path = Path("/var/lib/creditshield/recovery/journal.jsonl")
+    outbox_receiver_url: str | None = None
+    dialog_ttl_seconds: int = 3600
+    dialog_max_messages: int = 20
 
     @field_validator("database_url")
     @classmethod
@@ -58,6 +63,53 @@ class Settings(BaseSettings):
             raise ValueError("CREDITSHIELD_WORKER_DATABASE_URL must use postgresql+psycopg")
         return value
 
+    @field_validator("outbox_receiver_url")
+    @classmethod
+    def validate_outbox_receiver_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str) or not value or value != value.strip() or len(value) > 2048:
+            raise ValueError("outbox receiver URL must be a bounded absolute loopback URL")
+        try:
+            parsed = urlsplit(value)
+            host = parsed.hostname
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("outbox receiver URL must be a valid loopback URL") from exc
+        if (
+            parsed.scheme not in {"http", "https"}
+            or host is None
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or (port is not None and not 1 <= port <= 65535)
+        ):
+            raise ValueError(
+                "outbox receiver URL must be a loopback HTTP(S) URL without credentials"
+            )
+        try:
+            loopback = host.lower() == "localhost" or ip_address(host).is_loopback
+        except ValueError:
+            loopback = False
+        if not loopback:
+            raise ValueError("outbox receiver URL must use localhost or a loopback IP address")
+        return value
+
+    @field_validator("dialog_ttl_seconds")
+    @classmethod
+    def validate_dialog_ttl_seconds(cls, value: int) -> int:
+        if type(value) is not int or not 60 <= value <= 604800:
+            raise ValueError("dialog_ttl_seconds must be between 60 and 604800 seconds")
+        return value
+
+    @field_validator("dialog_max_messages")
+    @classmethod
+    def validate_dialog_max_messages(cls, value: int) -> int:
+        if type(value) is not int or not 1 <= value <= 100:
+            raise ValueError("dialog_max_messages must be between 1 and 100")
+        return value
+
     @model_validator(mode="after")
     def validate_production_configuration(self) -> "Settings":
         if self.database_pool_size < 1:
@@ -72,6 +124,8 @@ class Settings(BaseSettings):
             or self.recovery_marker_path == self.recovery_journal_path
         ):
             raise ValueError("recovery marker and journal must be distinct absolute paths")
+        if self.outbox_receiver_url is not None and self.environment not in {"local", "test"}:
+            raise ValueError("outbox receiver is enabled only for local/test environments")
         if self.environment in {"staging", "production"}:
             database_url = self.database_url.get_secret_value()
             if "local-" in database_url or "change-me" in database_url:
@@ -95,6 +149,9 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "production idempotency key pepper must contain at least 32 characters"
                 )
+            required_dialog_settings = {"dialog_ttl_seconds", "dialog_max_messages"}
+            if required_dialog_settings - self.model_fields_set:
+                raise ValueError("staging/production must explicitly configure dialog limits")
         return self
 
 
