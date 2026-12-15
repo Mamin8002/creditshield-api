@@ -1,0 +1,9 @@
+Dataset source comparison performed during MVP setup
+
+The active training source is only creditshield/datasets/training.csv.
+It contains 150,000 labeled rows, ten input features, and SeriousDlqin2yrs as target.
+No rows were copied from or merged with the sibling creditshield-api directory or its GiveMeSomeCredit.zip.
+
+An audit-only value comparison against creditshield-api/datasets/cs-training.csv (the sibling legacy source) found the same feature/target columns and exact equality for all compared cells except one age value, which differs by one year. This means the supplied training.csv is essentially the same GiveMeSomeCredit dataset family rather than a fully unrelated dataset. The training run uses the workspace copy only. If the intention was a genuinely independent data cohort, that cohort is not present in the current active datasets folder.
+
+The local test.csv contains 101,503 rows but its SeriousDlqin2yrs field is entirely empty; it is not usable as a labeled test set. sampleentry.csv contains 101,502 rows, one fewer than test.csv, so it was not joined or used for evaluation.

@@ -1,0 +1,485 @@
+{
+  "tested_at": "2026-12-15",
+  "base_url": "http://127.0.0.1:8000",
+  "model_version": "creditshield-risk-20261215-161224",
+  "health": {
+    "status": "ok",
+    "ml_model": {
+      "loaded": true,
+      "version": "creditshield-risk-20261215-161224",
+      "type": "CatBoostClassifier"
+    },
+    "language_model": {
+      "loaded": true,
+      "name": "Qwen3-1.7B-Q4_K_M",
+      "runtime": "llama-cpp-python"
+    },
+    "uptime_seconds": 14.2,
+    "startup_seconds": 0.92,
+    "process_memory_mb": 2516.6,
+    "last_generation": {}
+  },
+  "timings_seconds": {
+    "health": 0.01,
+    "explain": 29.259,
+    "chat": 5.468,
+    "scenario": 23.481,
+    "official_reasons": 20.561,
+    "invalid_schema": 0.002,
+    "unknown_dialog": 0.002,
+    "docs": 0.001
+  },
+  "http_statuses": {
+    "health": 200,
+    "explain": 200,
+    "chat": 200,
+    "scenario": 200,
+    "official_reasons": 200,
+    "invalid_schema": 422,
+    "unknown_dialog": 404,
+    "docs": 200
+  },
+  "process": {
+    "pid": 1929231,
+    "rss_kb": 2623556,
+    "rss_mb": 2562.1,
+    "cpu_percent_at_sample": 1313.0,
+    "elapsed": "01:36"
+  },
+  "sample_features": {
+    "RevolvingUtilizationOfUnsecuredLines": 0.3,
+    "age": 42,
+    "NumberOfTime30-59DaysPastDueNotWorse": 0,
+    "DebtRatio": 0.25,
+    "MonthlyIncome": 6200,
+    "NumberOfOpenCreditLinesAndLoans": 7,
+    "NumberOfTimes90DaysLate": 0,
+    "NumberRealEstateLoansOrLines": 1,
+    "NumberOfTime60-89DaysPastDueNotWorse": 0,
+    "NumberOfDependents": 1
+  },
+  "responses": {
+    "explain": {
+      "dialog_id": "7d60ed68-3089-49ca-9ab4-c731e2c620ce",
+      "risk_assessment": {
+        "probability": 0.018014,
+        "target_event": "SeriousDlqin2yrs=1",
+        "target_definition": "Серьёзная просрочка платежа в течение следующих двух лет по определению датасета GiveMeSomeCredit.",
+        "model_version": "creditshield-risk-20261215-161224"
+      },
+      "risk_factors": [
+        {
+          "code": "NumberOfTime30-59DaysPastDueNotWorse",
+          "title": "Просрочки на 30–59 дней",
+          "direction": "decreases_risk",
+          "importance_pct": 19.6,
+          "value": 0.0,
+          "unit": "случаев за период наблюдения"
+        },
+        {
+          "code": "age",
+          "title": "Возраст заёмщика",
+          "direction": "increases_risk",
+          "importance_pct": 17.2,
+          "value": 42.0,
+          "unit": "лет"
+        },
+        {
+          "code": "NumberOfOpenCreditLinesAndLoans",
+          "title": "Открытые кредитные линии и займы",
+          "direction": "decreases_risk",
+          "importance_pct": 14.8,
+          "value": 7.0,
+          "unit": "счётов"
+        },
+        {
+          "code": "DebtRatio",
+          "title": "Соотношение долговых платежей и дохода",
+          "direction": "decreases_risk",
+          "importance_pct": 13.3,
+          "value": 0.25,
+          "unit": "коэффициент из датасета"
+        },
+        {
+          "code": "NumberOfTimes90DaysLate",
+          "title": "Просрочки на 90 дней и более",
+          "direction": "decreases_risk",
+          "importance_pct": 8.6,
+          "value": 0.0,
+          "unit": "случаев за период наблюдения"
+        }
+      ],
+      "explanation": "(1) Данные анкеты: возраст 42 лет, открытые счёты 7, соотношение долгов 0.25, просрочки 0.0.  \n(2) Факторы риска: возраст увеличивает риск, просрочки уменьшают его.\n\nВ полученном запросе официальные причины банка не указаны. Точная причина решения банка неизвестна.",
+      "recommendations": [
+        "Сверить кредитную историю и переданные сведения с первичными документами; при ошибке запросить исправление у источника данных.",
+        "Уточнить у банка официальный код причины и перечень данных, которые использовались при рассмотрении заявки.",
+        "Повторно оценивать профиль только после подтверждения актуальных значений; изменение прогноза CreditShield не гарантирует одобрение."
+      ],
+      "official_bank_reasons": {
+        "status": "unavailable",
+        "items": [],
+        "verification": "В запросе официальные причины не указаны; точная причина решения банка неизвестна."
+      },
+      "disclaimer": "CreditShield оценивает риск серьёзной просрочки по учебному датасету. Это не вероятность отказа и не установленная причина решения банка.",
+      "generation_metrics": {
+        "prompt_tokens": 1262,
+        "completion_tokens": 139,
+        "generation_seconds": 29.192,
+        "generation_wall_seconds": 29.192,
+        "tokens_per_second": 4.76
+      }
+    },
+    "chat": {
+      "dialog_id": "7d60ed68-3089-49ca-9ab4-c731e2c620ce",
+      "answer": "Точная причина неизвестна.\n\nВ полученном запросе официальные причины банка не указаны. Точная причина решения банка неизвестна.",
+      "risk_assessment": {
+        "probability": 0.018014,
+        "target_event": "SeriousDlqin2yrs=1",
+        "target_definition": "Серьёзная просрочка платежа в течение следующих двух лет по определению датасета GiveMeSomeCredit.",
+        "model_version": "creditshield-risk-20261215-161224"
+      },
+      "scenario_comparison": null,
+      "generation_metrics": {
+        "prompt_tokens": 1330,
+        "completion_tokens": 29,
+        "generation_seconds": 5.464,
+        "generation_wall_seconds": 5.464,
+        "tokens_per_second": 5.31
+      }
+    },
+    "scenario": {
+      "dialog_id": "7d60ed68-3089-49ca-9ab4-c731e2c620ce",
+      "answer": "В расчёте изменилась величина риска: ранее вероятность серьёзной просрочки была 0.018014, теперь — 0.011074 (уменьшение на 0.00694).\n\nВ полученном запросе официальные причины банка не указаны. Точная причина решения банка неизвестна.",
+      "risk_assessment": {
+        "probability": 0.011074,
+        "target_event": "SeriousDlqin2yrs=1",
+        "target_definition": "Серьёзная просрочка платежа в течение следующих двух лет по определению датасета GiveMeSomeCredit.",
+        "model_version": "creditshield-risk-20261215-161224"
+      },
+      "scenario_comparison": {
+        "changed_features": {
+          "RevolvingUtilizationOfUnsecuredLines": 0.12
+        },
+        "previous_probability": 0.018014,
+        "updated_probability": 0.011074,
+        "difference": -0.00694,
+        "updated_risk_factors": [
+          {
+            "code": "RevolvingUtilizationOfUnsecuredLines",
+            "title": "Использование доступного возобновляемого кредитного лимита",
+            "direction": "decreases_risk",
+            "importance_pct": 33.4,
+            "value": 0.12,
+            "unit": "доля использованного лимита"
+          },
+          {
+            "code": "NumberOfTime30-59DaysPastDueNotWorse",
+            "title": "Просрочки на 30–59 дней",
+            "direction": "decreases_risk",
+            "importance_pct": 13.5,
+            "value": 0.0,
+            "unit": "случаев за период наблюдения"
+          },
+          {
+            "code": "age",
+            "title": "Возраст заёмщика",
+            "direction": "increases_risk",
+            "importance_pct": 13.0,
+            "value": 42.0,
+            "unit": "лет"
+          },
+          {
+            "code": "NumberOfOpenCreditLinesAndLoans",
+            "title": "Открытые кредитные линии и займы",
+            "direction": "decreases_risk",
+            "importance_pct": 10.6,
+            "value": 7.0,
+            "unit": "счётов"
+          },
+          {
+            "code": "DebtRatio",
+            "title": "Соотношение долговых платежей и дохода",
+            "direction": "decreases_risk",
+            "importance_pct": 8.0,
+            "value": 0.25,
+            "unit": "коэффициент из датасета"
+          }
+        ]
+      },
+      "generation_metrics": {
+        "prompt_tokens": 1817,
+        "completion_tokens": 65,
+        "generation_seconds": 23.454,
+        "generation_wall_seconds": 23.454,
+        "tokens_per_second": 2.77
+      }
+    },
+    "official_reasons": {
+      "dialog_id": "50206649-48b5-4291-bc45-ad2d3b168acb",
+      "risk_assessment": {
+        "probability": 0.12794,
+        "target_event": "SeriousDlqin2yrs=1",
+        "target_definition": "Серьёзная просрочка платежа в течение следующих двух лет по определению датасета GiveMeSomeCredit.",
+        "model_version": "creditshield-risk-20261215-161224"
+      },
+      "risk_factors": [
+        {
+          "code": "NumberOfTimes90DaysLate",
+          "title": "Просрочки на 90 дней и более",
+          "direction": "increases_risk",
+          "importance_pct": 72.7,
+          "value": 1.0,
+          "unit": "случаев за период наблюдения"
+        },
+        {
+          "code": "NumberOfTime30-59DaysPastDueNotWorse",
+          "title": "Просрочки на 30–59 дней",
+          "direction": "decreases_risk",
+          "importance_pct": 5.8,
+          "value": 0.0,
+          "unit": "случаев за период наблюдения"
+        },
+        {
+          "code": "NumberOfOpenCreditLinesAndLoans",
+          "title": "Открытые кредитные линии и займы",
+          "direction": "decreases_risk",
+          "importance_pct": 4.7,
+          "value": 7.0,
+          "unit": "счётов"
+        },
+        {
+          "code": "age",
+          "title": "Возраст заёмщика",
+          "direction": "increases_risk",
+          "importance_pct": 4.6,
+          "value": 42.0,
+          "unit": "лет"
+        },
+        {
+          "code": "DebtRatio",
+          "title": "Соотношение долговых платежей и дохода",
+          "direction": "decreases_risk",
+          "importance_pct": 3.5,
+          "value": 0.25,
+          "unit": "коэффициент из датасета"
+        }
+      ],
+      "explanation": "(1) Данные анкеты: оценка риска основана на возрасте (42 лет), наличии открытых кредитов (7 счётов) и недостаточном подтверждённом доходе.  \n(2) Факторы риска: просрочки, возраст и открытые кредитные линии.  \n(3) Официальные причины: банк передал причину \"недостаточный подтверждённый доход\".  \n(4) Что можно проверить: сверить данные с документами, уточнить официальную причину.  \n(5) Чего нельзя заключать: неизвестна точная причина решения банка.\n\nПереданная причина поступила из запроса; CreditShield не проверяет её происхождение независимо.",
+      "recommendations": [
+        "Сверить кредитную историю и переданные сведения с первичными документами; при ошибке запросить исправление у источника данных.",
+        "Уточнить у банка официальный код причины и перечень данных, которые использовались при рассмотрении заявки.",
+        "Повторно оценивать профиль только после подтверждения актуальных значений; изменение прогноза CreditShield не гарантирует одобрение."
+      ],
+      "official_bank_reasons": {
+        "status": "provided_by_request",
+        "items": [
+          "Банк передал код причины: недостаточный подтверждённый доход"
+        ],
+        "verification": "Источник переданной причины не подтверждён локальным MVP независимо."
+      },
+      "disclaimer": "CreditShield оценивает риск серьёзной просрочки по учебному датасету. Это не вероятность отказа и не установленная причина решения банка.",
+      "generation_metrics": {
+        "prompt_tokens": 1286,
+        "completion_tokens": 161,
+        "generation_seconds": 20.532,
+        "generation_wall_seconds": 20.532,
+        "tokens_per_second": 7.84
+      }
+    }
+  },
+  "checks_passed": true,
+  "final_prompt_revision": {
+    "explain_seconds": 27.138,
+    "chat_seconds": 8.133,
+    "explanation": {
+      "dialog_id": "13466f2d-38a9-49b3-af80-22066ec77606",
+      "risk_assessment": {
+        "probability": 0.018014,
+        "target_event": "SeriousDlqin2yrs=1",
+        "target_definition": "Серьёзная просрочка платежа в течение следующих двух лет по определению датасета GiveMeSomeCredit.",
+        "model_version": "creditshield-risk-20261215-161224"
+      },
+      "risk_factors": [
+        {
+          "code": "NumberOfTime30-59DaysPastDueNotWorse",
+          "title": "Просрочки на 30–59 дней",
+          "direction": "decreases_risk",
+          "importance_pct": 19.6,
+          "value": 0.0,
+          "unit": "случаев за период наблюдения"
+        },
+        {
+          "code": "age",
+          "title": "Возраст заёмщика",
+          "direction": "increases_risk",
+          "importance_pct": 17.2,
+          "value": 42.0,
+          "unit": "лет"
+        },
+        {
+          "code": "NumberOfOpenCreditLinesAndLoans",
+          "title": "Открытые кредитные линии и займы",
+          "direction": "decreases_risk",
+          "importance_pct": 14.8,
+          "value": 7.0,
+          "unit": "счётов"
+        },
+        {
+          "code": "DebtRatio",
+          "title": "Соотношение долговых платежей и дохода",
+          "direction": "decreases_risk",
+          "importance_pct": 13.3,
+          "value": 0.25,
+          "unit": "коэффициент из датасета"
+        },
+        {
+          "code": "NumberOfTimes90DaysLate",
+          "title": "Просрочки на 90 дней и более",
+          "direction": "decreases_risk",
+          "importance_pct": 8.6,
+          "value": 0.0,
+          "unit": "случаев за период наблюдения"
+        }
+      ],
+      "explanation": "(1) В заявке оценка риска серьёзной просрочки в течение двух лет составила 1,8%, что указывает на небольшой риск. (2) Факторы, влияющие на оценку: возраст клиента, количество открытых кредитов и соотношение долга к доходу.\n\nВ полученном запросе официальные причины банка не указаны. Точная причина решения банка неизвестна.",
+      "recommendations": [
+        "Сверить кредитную историю и переданные сведения с первичными документами; при ошибке запросить исправление у источника данных.",
+        "Уточнить у банка официальный код причины и перечень данных, которые использовались при рассмотрении заявки.",
+        "Повторно оценивать профиль только после подтверждения актуальных значений; изменение прогноза CreditShield не гарантирует одобрение."
+      ],
+      "official_bank_reasons": {
+        "status": "unavailable",
+        "items": [],
+        "verification": "В запросе официальные причины не указаны; точная причина решения банка неизвестна."
+      },
+      "disclaimer": "CreditShield оценивает риск серьёзной просрочки по учебному датасету. Это не вероятность отказа и не установленная причина решения банка.",
+      "generation_metrics": {
+        "prompt_tokens": 1379,
+        "completion_tokens": 118,
+        "generation_seconds": 27.067,
+        "generation_wall_seconds": 27.067,
+        "tokens_per_second": 4.36
+      }
+    },
+    "follow_up": {
+      "dialog_id": "13466f2d-38a9-49b3-af80-22066ec77606",
+      "answer": "Оценка риска проводилась по датасету CreditShield, и это не значит, что кредит будет отклонён — только что оценена вероятность просрочки.\n\nВ полученном запросе официальные причины банка не указаны. Точная причина решения банка неизвестна.",
+      "risk_assessment": {
+        "probability": 0.018014,
+        "target_event": "SeriousDlqin2yrs=1",
+        "target_definition": "Серьёзная просрочка платежа в течение следующих двух лет по определению датасета GiveMeSomeCredit.",
+        "model_version": "creditshield-risk-20261215-161224"
+      },
+      "scenario_comparison": null,
+      "generation_metrics": {
+        "prompt_tokens": 1455,
+        "completion_tokens": 71,
+        "generation_seconds": 8.128,
+        "generation_wall_seconds": 8.128,
+        "tokens_per_second": 8.74
+      }
+    },
+    "timings_seconds": {
+      "health": 0.011,
+      "explain": 27.138,
+      "chat": 8.133
+    },
+    "checks_passed": true
+  },
+  "latest_final_code_check": {
+    "tested_at": "2026-12-15",
+    "explanation": {
+      "dialog_id": "476d4982-bdc5-45c2-89c4-e0880380c2a6",
+      "risk_assessment": {
+        "probability": 0.018014,
+        "target_event": "SeriousDlqin2yrs=1",
+        "target_definition": "Серьёзная просрочка платежа в течение следующих двух лет по определению датасета GiveMeSomeCredit.",
+        "model_version": "creditshield-risk-20261215-161224"
+      },
+      "risk_factors": [
+        {
+          "code": "NumberOfTime30-59DaysPastDueNotWorse",
+          "title": "Просрочки на 30–59 дней",
+          "direction": "decreases_risk",
+          "importance_pct": 19.6,
+          "value": 0.0,
+          "unit": "случаев за период наблюдения"
+        },
+        {
+          "code": "age",
+          "title": "Возраст заёмщика",
+          "direction": "increases_risk",
+          "importance_pct": 17.2,
+          "value": 42.0,
+          "unit": "лет"
+        },
+        {
+          "code": "NumberOfOpenCreditLinesAndLoans",
+          "title": "Открытые кредитные линии и займы",
+          "direction": "decreases_risk",
+          "importance_pct": 14.8,
+          "value": 7.0,
+          "unit": "счётов"
+        },
+        {
+          "code": "DebtRatio",
+          "title": "Соотношение долговых платежей и дохода",
+          "direction": "decreases_risk",
+          "importance_pct": 13.3,
+          "value": 0.25,
+          "unit": "коэффициент из датасета"
+        },
+        {
+          "code": "NumberOfTimes90DaysLate",
+          "title": "Просрочки на 90 дней и более",
+          "direction": "decreases_risk",
+          "importance_pct": 8.6,
+          "value": 0.0,
+          "unit": "случаев за период наблюдения"
+        }
+      ],
+      "explanation": "(1) В заявке оценка риска серьёзной просрочки в течение двух лет составила 1,8%, что указывает на небольшой риск. (2) Факторы, влияющие на оценку: возраст клиента, количество открытых кредитов и соотношение долга к доходу.\n\nВ полученном запросе официальные причины банка не указаны. Точная причина решения банка неизвестна.",
+      "recommendations": [
+        "Сверить кредитную историю и переданные сведения с первичными документами; при ошибке запросить исправление у источника данных.",
+        "Уточнить у банка официальный код причины и перечень данных, которые использовались при рассмотрении заявки.",
+        "Повторно оценивать профиль только после подтверждения актуальных значений; изменение прогноза CreditShield не гарантирует одобрение."
+      ],
+      "official_bank_reasons": {
+        "status": "unavailable",
+        "items": [],
+        "verification": "В запросе официальные причины не указаны; точная причина решения банка неизвестна."
+      },
+      "disclaimer": "CreditShield оценивает риск серьёзной просрочки по учебному датасету. Это не вероятность отказа и не установленная причина решения банка.",
+      "generation_metrics": {
+        "prompt_tokens": 1379,
+        "completion_tokens": 118,
+        "generation_seconds": 26.288,
+        "generation_wall_seconds": 26.288,
+        "tokens_per_second": 4.49
+      }
+    },
+    "chat": {
+      "dialog_id": "476d4982-bdc5-45c2-89c4-e0880380c2a6",
+      "answer": "Оценка риска проводилась по датасету GiveMeSomeCredit, и это не значит, что кредит будет отклонён — только что оценена вероятность просрочки.\n\nВ полученном запросе официальные причины банка не указаны. Точная причина решения банка неизвестна.",
+      "risk_assessment": {
+        "probability": 0.018014,
+        "target_event": "SeriousDlqin2yrs=1",
+        "target_definition": "Серьёзная просрочка платежа в течение следующих двух лет по определению датасета GiveMeSomeCredit.",
+        "model_version": "creditshield-risk-20261215-161224"
+      },
+      "scenario_comparison": null,
+      "generation_metrics": {
+        "prompt_tokens": 1455,
+        "completion_tokens": 71,
+        "generation_seconds": 7.237,
+        "generation_wall_seconds": 7.237,
+        "tokens_per_second": 9.81
+      }
+    },
+    "timings_seconds": {
+      "explain": 26.358,
+      "chat": 7.241
+    },
+    "checks_passed": true
+  }
+}

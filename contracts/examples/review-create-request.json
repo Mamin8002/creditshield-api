@@ -1,8 +1,0 @@
-{
-  "category": "DATA_INCORRECT",
-  "reason_code": "INCOME_VALUE_DISPUTED",
-  "disputed_fields": [
-    "MonthlyIncome"
-  ],
-  "message": "Прошу проверить переданное значение дохода."
-}

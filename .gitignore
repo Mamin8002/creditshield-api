@@ -1,35 +1,15 @@
-# Private source data and generated model artifacts
-GiveMeSomeCredit.zip
+# Local datasets and model artifacts
 *.csv
 *.xls
 *.xlsx
 *.gguf
-*.safetensors
-*.pt
-*.pth
-*.onnx
+*.joblib
+models/*.cbm
+models/*.json
 artifacts/
-data/raw/
-data/processed/
-data/private/
 reports/private/
 
-# Local secrets and runtime state
-.env
-.env.*
-!.env.example
-*.pem
-*.key
-*.p12
-*.pfx
-*.sqlite3
-*.db
-*.log
-logs/
-tmp/
-.cache/
-
-# Python and tooling
+# Python
 __pycache__/
 *.py[cod]
 .venv/
@@ -39,12 +19,15 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
-dist/
-build/
 *.egg-info/
 
-# IDE / OS
-.idea/
-.vscode/
+# Runtime
+.env
+*.log
+logs/
+.cache/
 .DS_Store
 Thumbs.db
+
+# release bundles
+*.zip

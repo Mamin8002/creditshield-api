@@ -1,6 +1,0 @@
-{
-  "code": "IDEMPOTENCY_CONFLICT",
-  "detail": "The idempotency key is already associated with a different request.",
-  "trace_id": "trace_demo_0001",
-  "field_errors": []
-}

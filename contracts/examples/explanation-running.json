@@ -1,9 +1,0 @@
-{
-  "id": "exp_demo_01",
-  "decision_id": "dec_demo_01",
-  "revision_id": "rev_demo_01",
-  "revision_version": 1,
-  "status": "RUNNING",
-  "terminal": false,
-  "poll_after_ms": 1000
-}

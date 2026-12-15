@@ -1,8 +1,0 @@
-{
-  "case": "unavailable-dependency",
-  "description": "A required dependency is unavailable and the API returns the documented dependency error.",
-  "source_example": "contracts/examples/error-dependency-unavailable.json",
-  "error_code": "DEPENDENCY_UNAVAILABLE",
-  "http_status": 503,
-  "synthetic_only": true
-}

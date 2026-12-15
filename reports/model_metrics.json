@@ -1,0 +1,121 @@
+{
+  "model_version": "creditshield-risk-20261215-161224",
+  "selected_model": "CatBoostClassifier",
+  "selected_parameters": {
+    "iterations": 900,
+    "learning_rate": 0.045,
+    "depth": 6,
+    "l2_leaf_reg": 5.0,
+    "loss_function": "Logloss",
+    "thread_count": 8,
+    "random_seed": 42,
+    "verbose": 100,
+    "random_strength": 0.5,
+    "eval_metric": "AUC",
+    "allow_writing_files": false,
+    "effective_iterations": 510,
+    "best_iteration": 509
+  },
+  "validation_model_comparison": {
+    "LogisticRegressionPipeline": {
+      "roc_auc": 0.8176807152876449,
+      "pr_auc": 0.357478219962637,
+      "precision": 0.6030534351145038,
+      "recall": 0.15789473684210525,
+      "f1": 0.2502639915522703,
+      "balanced_accuracy": 0.5752169174190918,
+      "brier_score": 0.052508724661501985
+    },
+    "HistGradientBoostingClassifier": {
+      "roc_auc": 0.8704763884513486,
+      "pr_auc": 0.4110809680242707,
+      "precision": 0.6029411764705882,
+      "recall": 0.19120586275816123,
+      "f1": 0.29033889731917045,
+      "balanced_accuracy": 0.5910833465113203,
+      "brier_score": 0.048229471332287215
+    },
+    "CatBoostClassifier": {
+      "roc_auc": 0.8717172274934348,
+      "pr_auc": 0.41789047462101053,
+      "precision": 0.6011787819253438,
+      "recall": 0.20386409060626248,
+      "f1": 0.3044776119402985,
+      "balanced_accuracy": 0.5970776763710924,
+      "brier_score": 0.04813986379745728
+    }
+  },
+  "calibration": {
+    "method": "sigmoid_logit",
+    "intercept": 0.024489211400804643,
+    "slope": 1.0192376569162735
+  },
+  "threshold_for_binary_metric_reporting_only": 0.2383787688663571,
+  "splits": {
+    "train": 104571,
+    "validation": 22410,
+    "test": 22410,
+    "method": "StratifiedGroupKFold(n_splits=20), folds 7-20 train, 4-6 validation, 1-3 test",
+    "target_distribution": {
+      "train_positive_rate": 0.0669975423396544,
+      "validation_positive_rate": 0.06697902721999108,
+      "test_positive_rate": 0.06702365015618028
+    },
+    "duplicate_feature_groups_disjoint": true,
+    "group_count": {
+      "train": 104546,
+      "validation": 22404,
+      "test": 22404
+    }
+  },
+  "metric_notes": {
+    "pr_auc": "Average Precision (sklearn average_precision_score)",
+    "precision_recall_f1_balanced_accuracy": "reported at F1-maximizing threshold selected on validation only",
+    "roc_auc_pr_auc_brier_score": "threshold-independent or probability metrics computed on the held-out split",
+    "candidate_comparison_classification_metrics": "threshold 0.5; compare ranking primarily by PR-AUC and ROC-AUC"
+  },
+  "train_metrics": {
+    "roc_auc": 0.8778764551133547,
+    "pr_auc": 0.5048600116118945,
+    "precision": 0.4565359051218559,
+    "recall": 0.5,
+    "f1": 0.4772804686967777,
+    "balanced_accuracy": 0.7286296315276994,
+    "brier_score": 0.04531969046878596
+  },
+  "validation_metrics": {
+    "roc_auc": 0.8717172274934348,
+    "pr_auc": 0.41789047462101053,
+    "precision": 0.43761088113542285,
+    "recall": 0.49300466355762823,
+    "f1": 0.46365914786967416,
+    "balanced_accuracy": 0.7237609285553218,
+    "brier_score": 0.048144254212638245
+  },
+  "test_metrics": {
+    "roc_auc": 0.8654060067095031,
+    "pr_auc": 0.4032078953717849,
+    "precision": 0.4111980734497291,
+    "recall": 0.45472703062583225,
+    "f1": 0.43186847929181155,
+    "balanced_accuracy": 0.7039753385384757,
+    "brier_score": 0.04922743935477614
+  },
+  "overfit_gap_roc_auc_train_minus_test": 0.012470448403851586,
+  "training_dataset_sha256": "f3eb931335ee0715c47c2d5c14b2acceaeb4dcd5d91ed4e93cfd6ae1b0e10c1b",
+  "duplicate_handling": {
+    "identical_feature_target_rows_removed": 609,
+    "conflicting_target_feature_groups_kept_in_one_split": 37,
+    "train_validation_test_group_overlap": 0
+  },
+  "feature_preprocessing": {
+    "age_le_zero": "treated as missing",
+    "delinquency_counts_96_or_98": "treated as missing sentinel values",
+    "missing_values": "CatBoost/HGB native or median imputation in Logistic Regression",
+    "outliers": "per-feature clipping to 0.1%-99.9% quantiles fitted on train split only"
+  },
+  "pr_auc_method": "average_precision_score",
+  "test_csv": "not used because target SeriousDlqin2yrs is absent",
+  "elapsed_seconds": 64.46,
+  "caution": "Risk of SeriousDlqin2yrs event in this dataset, not probability of bank rejection. Decision-support only."
+}

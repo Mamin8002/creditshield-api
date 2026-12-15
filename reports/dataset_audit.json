@@ -1,0 +1,189 @@
+{
+  "file": "datasets/training.csv",
+  "sha256": "f3eb931335ee0715c47c2d5c14b2acceaeb4dcd5d91ed4e93cfd6ae1b0e10c1b",
+  "rows": 150000,
+  "rows_after_exact_feature_target_deduplication": 149391,
+  "duplicate_handling": {
+    "exact_feature_target_duplicates_removed": 609,
+    "feature_groups_with_conflicting_targets": 37,
+    "conflicting_label_rows_kept_together": 145,
+    "group_split_prevents_profile_overlap": true
+  },
+  "features": [
+    "RevolvingUtilizationOfUnsecuredLines",
+    "age",
+    "NumberOfTime30-59DaysPastDueNotWorse",
+    "DebtRatio",
+    "MonthlyIncome",
+    "NumberOfOpenCreditLinesAndLoans",
+    "NumberOfTimes90DaysLate",
+    "NumberRealEstateLoansOrLines",
+    "NumberOfTime60-89DaysPastDueNotWorse",
+    "NumberOfDependents"
+  ],
+  "target": "SeriousDlqin2yrs",
+  "target_counts_original": {
+    "0": 139974,
+    "1": 10026
+  },
+  "target_counts_after_deduplication": {
+    "0": 139382,
+    "1": 10009
+  },
+  "missing_by_feature": {
+    "RevolvingUtilizationOfUnsecuredLines": 0,
+    "age": 0,
+    "NumberOfTime30-59DaysPastDueNotWorse": 0,
+    "DebtRatio": 0,
+    "MonthlyIncome": 29731,
+    "NumberOfOpenCreditLinesAndLoans": 0,
+    "NumberOfTimes90DaysLate": 0,
+    "NumberRealEstateLoansOrLines": 0,
+    "NumberOfTime60-89DaysPastDueNotWorse": 0,
+    "NumberOfDependents": 3924
+  },
+  "feature_diagnostics": {
+    "RevolvingUtilizationOfUnsecuredLines": {
+      "missing": 0,
+      "min": 0.0,
+      "median": 0.154180737,
+      "p99": 1.0929557681400022,
+      "p999": 1571.0059999999357,
+      "max": 50708.0,
+      "zero_values": 10878,
+      "negative_values": 0,
+      "sentinel_96_or_98": 0
+    },
+    "age": {
+      "missing": 0,
+      "min": 0.0,
+      "median": 52.0,
+      "p99": 87.0,
+      "p999": 94.0,
+      "max": 109.0,
+      "zero_values": 1,
+      "negative_values": 0,
+      "sentinel_96_or_98": 24
+    },
+    "NumberOfTime30-59DaysPastDueNotWorse": {
+      "missing": 0,
+      "min": 0.0,
+      "median": 0.0,
+      "p99": 4.0,
+      "p999": 98.0,
+      "max": 98.0,
+      "zero_values": 126018,
+      "negative_values": 0,
+      "sentinel_96_or_98": 269
+    },
+    "DebtRatio": {
+      "missing": 0,
+      "min": 0.0,
+      "median": 0.366507841,
+      "p99": 4979.040000000037,
+      "p999": 10613.073999999207,
+      "max": 329664.0,
+      "zero_values": 4113,
+      "negative_values": 0,
+      "sentinel_96_or_98": 48
+    },
+    "MonthlyIncome": {
+      "missing": 29731,
+      "min": 0.0,
+      "median": 5400.0,
+      "p99": 25000.0,
+      "p999": 78395.7480000014,
+      "max": 3008750.0,
+      "zero_values": 1634,
+      "negative_values": 0,
+      "sentinel_96_or_98": 0
+    },
+    "NumberOfOpenCreditLinesAndLoans": {
+      "missing": 0,
+      "min": 0.0,
+      "median": 8.0,
+      "p99": 24.0,
+      "p999": 34.0,
+      "max": 58.0,
+      "zero_values": 1888,
+      "negative_values": 0,
+      "sentinel_96_or_98": 0
+    },
+    "NumberOfTimes90DaysLate": {
+      "missing": 0,
+      "min": 0.0,
+      "median": 0.0,
+      "p99": 3.0,
+      "p999": 98.0,
+      "max": 98.0,
+      "zero_values": 141662,
+      "negative_values": 0,
+      "sentinel_96_or_98": 269
+    },
+    "NumberRealEstateLoansOrLines": {
+      "missing": 0,
+      "min": 0.0,
+      "median": 1.0,
+      "p99": 4.0,
+      "p999": 9.0,
+      "max": 54.0,
+      "zero_values": 56188,
+      "negative_values": 0,
+      "sentinel_96_or_98": 0
+    },
+    "NumberOfTime60-89DaysPastDueNotWorse": {
+      "missing": 0,
+      "min": 0.0,
+      "median": 0.0,
+      "p99": 2.0,
+      "p999": 98.0,
+      "max": 98.0,
+      "zero_values": 142396,
+      "negative_values": 0,
+      "sentinel_96_or_98": 269
+    },
+    "NumberOfDependents": {
+      "missing": 3924,
+      "min": 0.0,
+      "median": 0.0,
+      "p99": 4.0,
+      "p999": 6.0,
+      "max": 20.0,
+      "zero_values": 86902,
+      "negative_values": 0,
+      "sentinel_96_or_98": 0
+    }
+  },
+  "duplicate_full_rows": 0,
+  "duplicate_feature_target_rows_removed": 609,
+  "duplicate_feature_vectors_before_deduplication": 646,
+  "feature_groups_with_conflicting_targets": 37,
+  "rows_in_conflicting_feature_groups_before_deduplication": 145,
+  "duplicate_feature_vectors_after_deduplication": 37,
+  "dropped_columns": [
+    "Unnamed: 0"
+  ],
+  "test_csv": {
+    "present": true,
+    "used_for_metrics": false,
+    "rows": 101503,
+    "target_column": "SeriousDlqin2yrs",
+    "target_missing": 101503,
+    "target_is_unlabelled": true,
+    "features_compatible": true
+  },
+  "sampleentry_csv": {
+    "present": true,
+    "used_for_metrics": false,
+    "rows": 101502,
+    "columns": [
+      "Id",
+      "Probability"
+    ],
+    "id_min": 1,
+    "id_max": 101502,
+    "row_count_matches_test": false
+  },
+  "identifier_policy": "Unnamed: 0 is an identifier, not a predictor; excluded from all model features.",
+  "test_csv_used_for_training_or_evaluation": false
+}
