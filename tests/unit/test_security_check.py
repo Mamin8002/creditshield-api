@@ -264,6 +264,8 @@ def test_container_scanner_uses_persistent_trivy_cache_and_writable_syft_tmp(
         "which",
         lambda name: "/usr/bin/docker" if name == "docker" else None,
     )
+    temporary_dir = tmp_path / "artifacts" / "trivy-tmp"
+    temporary_dir.mkdir(parents=True)
 
     trivy, _ = security_check._scanner_command(
         "trivy",
@@ -272,10 +274,15 @@ def test_container_scanner_uses_persistent_trivy_cache_and_writable_syft_tmp(
         security_check.TRIVY_VERSION,
         ["fs", "."],
         ["fs", "/workspace"],
+        mount_artifacts=True,
+        temporary_dir=temporary_dir,
     )
     assert trivy is not None
-    assert "TRIVY_CACHE_DIR=/root/.cache/trivy" in trivy
-    assert f"{tmp_path / 'artifacts' / 'trivy-cache'}:/root/.cache/trivy:rw" in trivy
+    assert "TRIVY_CACHE_DIR=/trivy-cache" in trivy
+    assert f"{tmp_path / 'artifacts' / 'trivy-cache'}:/trivy-cache:rw" in trivy
+    assert "TMPDIR=/trivy-tmp" in trivy
+    assert f"{temporary_dir}:/trivy-tmp:rw" in trivy
+    assert "/root/.cache/trivy" not in " ".join(trivy)
 
     syft, _ = security_check._scanner_command(
         "syft",

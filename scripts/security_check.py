@@ -144,6 +144,7 @@ def _scanner_command(
     container_scan_args: list[str],
     *,
     mount_artifacts: bool = False,
+    temporary_dir: Path | None = None,
 ) -> tuple[list[str] | None, str | None]:
     """Use an exactly versioned local scanner or a digest-pinned official image."""
     if shutil.which(executable) is not None:
@@ -166,16 +167,24 @@ def _scanner_command(
         f"{ROOT}:/workspace:ro",
     ]
     if executable == "trivy":
+        # A top-level bind mount is writable by the non-root scanner UID; /root
+        # is intentionally inaccessible in this container profile.
         cache_dir = ARTIFACTS / "trivy-cache"
         if cache_dir.is_symlink() or (cache_dir.exists() and not cache_dir.is_dir()):
+            return None, None
+        if temporary_dir is None or temporary_dir.is_symlink() or not temporary_dir.is_dir():
             return None, None
         cache_dir.mkdir(parents=True, exist_ok=True)
         command.extend(
             [
                 "--env",
-                "TRIVY_CACHE_DIR=/root/.cache/trivy",
+                "TRIVY_CACHE_DIR=/trivy-cache",
                 "--volume",
-                f"{cache_dir}:/root/.cache/trivy:rw",
+                f"{cache_dir}:/trivy-cache:rw",
+                "--env",
+                "TMPDIR=/trivy-tmp",
+                "--volume",
+                f"{temporary_dir}:/trivy-tmp:rw",
             ]
         )
     if mount_artifacts:
@@ -386,34 +395,41 @@ def main() -> int:
         "/workspace",
     ]
     trivy_local_args = [*trivy_args, "--output", str(trivy_report_path), "."]
-    trivy_command, trivy_version = _scanner_command(
-        "trivy",
-        TRIVY_IMAGE,
-        ["--version"],
-        TRIVY_VERSION,
-        trivy_local_args,
-        trivy_container_args,
-        mount_artifacts=True,
-    )
-    if trivy_command is None:
-        failures.append("Trivy unavailable: install the pinned binary or Docker")
+    try:
+        # The vulnerability DB archive is much larger than the 32 MiB /tmp
+        # tmpfs below. Keep transient downloads on an ephemeral disk-backed mount.
+        with tempfile.TemporaryDirectory(prefix="trivy-tmp-", dir=ARTIFACTS) as temporary:
+            trivy_command, trivy_version = _scanner_command(
+                "trivy",
+                TRIVY_IMAGE,
+                ["--version"],
+                TRIVY_VERSION,
+                trivy_local_args,
+                trivy_container_args,
+                mount_artifacts=True,
+                temporary_dir=Path(temporary),
+            )
+            if trivy_command is None:
+                failures.append("Trivy unavailable: install the pinned binary or Docker")
+            else:
+                trivy_code = _run(trivy_command)
+                report["trivy_exit_code"] = trivy_code
+                try:
+                    trivy_summary = _read_trivy_summary(trivy_report_path)
+                    report["trivy_report"] = trivy_summary
+                    if trivy_summary["total_findings"] != 0:
+                        failures.append("Trivy found unresolved vulnerabilities or policy findings")
+                    if trivy_code != 0:
+                        failures.append("Trivy scanner did not complete successfully")
+                    if trivy_code == 0 and trivy_summary["total_findings"] == 0:
+                        report["trivy_version"] = trivy_version
+                        print("PASS: Trivy JSON report parsed with zero findings")
+                except ValueError as exc:
+                    failures.append(str(exc))
+    except OSError:
+        failures.append("Trivy temporary workspace could not be created")
+    finally:
         trivy_report_path.unlink(missing_ok=True)
-    else:
-        trivy_code = _run(trivy_command)
-        try:
-            trivy_summary = _read_trivy_summary(trivy_report_path)
-            report["trivy_report"] = trivy_summary
-            if trivy_summary["total_findings"] != 0:
-                failures.append("Trivy found unresolved vulnerabilities or policy findings")
-            if trivy_code != 0:
-                failures.append("Trivy scanner did not complete successfully")
-            if trivy_code == 0 and trivy_summary["total_findings"] == 0:
-                report["trivy_version"] = trivy_version
-                print("PASS: Trivy JSON report parsed with zero findings")
-        except ValueError as exc:
-            failures.append(str(exc))
-        finally:
-            trivy_report_path.unlink(missing_ok=True)
 
     syft_container_args = ["scan", "dir:/workspace"]
     syft_local_args = ["scan", "."]
