@@ -1,0 +1,120 @@
+<section class="cs-page--history" data-cs-history aria-labelledby="cs-history-title">
+  <header class="cs-history-heading">
+    <div class="cs-history-title-group">
+      <h1 id="cs-history-title">История запросов</h1>
+    </div>
+    <div class="cs-history-heading-actions">
+      <span class="cs-history-api-state" data-api-state><span class="cs-history-api-dot" aria-hidden="true"></span><span data-api-label>Статус API неизвестен</span></span>
+      <span class="cs-history-heading-divider" aria-hidden="true"></span>
+      <span class="cs-history-notifications" role="img" aria-label="Уведомления" title="Уведомления">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"></path></svg>
+      </span>
+      <span class="cs-history-heading-divider" aria-hidden="true"></span>
+      <button class="cs-history-period-button" type="button" data-period-open aria-haspopup="dialog" aria-controls="cs-history-period-dialog">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>
+        <span data-period-label>Весь период</span>
+        <svg class="cs-history-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"></path></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="cs-history-panel" aria-label="Список запросов">
+    <div class="cs-history-toolbar">
+      <label class="cs-history-search" for="cs-history-search">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="7.2"></circle><path d="m16.2 16.2 5 5"></path></svg>
+        <input id="cs-history-search" data-search type="search" inputmode="search" autocomplete="off" placeholder="Поиск по ID запроса" aria-label="Поиск по ID запроса">
+      </label>
+      <label class="cs-history-status-label">
+        <span class="cs-history-visually-hidden">Фильтр по статусу</span>
+        <select data-status aria-label="Фильтр по статусу">
+          <option value="">Все статусы</option>
+          <option value="Готово">Готово</option>
+          <option value="В обработке">В обработке</option>
+          <option value="Ограниченный ответ">Ограниченный ответ</option>
+          <option value="Ошибка">Ошибка</option>
+        </select>
+      </label>
+      <button class="cs-history-reset" type="button" data-reset>Сбросить поиск и статус</button>
+      <button class="cs-history-export" type="button" data-export hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"></path></svg>
+        <span>Экспорт CSV</span>
+      </button>
+    </div>
+
+    <div class="cs-history-feedback" data-feedback role="status" aria-live="polite" hidden></div>
+
+    <div class="cs-history-table-wrap" data-table-wrap>
+      <table class="cs-history-table">
+        <caption class="cs-history-visually-hidden">Запросы текущей организации</caption>
+        <thead>
+          <tr>
+            <th scope="col">ID запроса</th>
+            <th scope="col" data-sort-column="date" aria-sort="descending">
+              <button type="button" data-sort="date">Дата и время <span class="cs-history-sort-indicator" aria-hidden="true">↓</span></button>
+            </th>
+            <th scope="col">Статус</th>
+            <th scope="col">Уточнения</th>
+            <th scope="col" data-sort-column="duration" aria-sort="none">
+              <button type="button" data-sort="duration">Время обработки <span class="cs-history-sort-indicator" aria-hidden="true"></span></button>
+            </th>
+            <th scope="col" class="cs-history-row-action-heading"><span class="cs-history-visually-hidden">Открыть запрос</span></th>
+          </tr>
+        </thead>
+        <tbody data-rows>
+          <tr class="cs-history-skeleton-row" aria-hidden="true"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td></td></tr>
+          <tr class="cs-history-skeleton-row" aria-hidden="true"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td></td></tr>
+          <tr class="cs-history-skeleton-row" aria-hidden="true"><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td><span></span></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cs-history-state-panel" data-empty hidden>
+      <div class="cs-history-state-icon" aria-hidden="true">
+        <svg viewBox="0 0 48 48"><circle cx="21" cy="21" r="13"></circle><path d="m31 31 9 9M15 21h12"></path></svg>
+      </div>
+      <p data-empty-message>По вашему запросу ничего не найдено.</p>
+      <button type="button" data-empty-reset>Сбросить поиск и статус</button>
+    </div>
+
+    <div class="cs-history-state-panel cs-history-error" data-error hidden>
+      <div class="cs-history-state-icon" aria-hidden="true">
+        <svg viewBox="0 0 48 48"><path d="M24 5 44 41H4L24 5Z"></path><path d="M24 18v10m0 6v.5"></path></svg>
+      </div>
+      <p data-error-message>Не удалось загрузить историю запросов.</p>
+      <button type="button" data-retry>Повторить</button>
+    </div>
+
+    <footer class="cs-history-footer" data-footer>
+      <p class="cs-history-range" data-count aria-live="polite"></p>
+      <label class="cs-history-page-size-label">
+        <span class="cs-history-visually-hidden">Количество строк на странице</span>
+        <select data-page-size aria-label="Количество строк на странице">
+          <option value="10">По 10</option>
+          <option value="25">По 25</option>
+          <option value="50">По 50</option>
+          <option value="100">По 100</option>
+        </select>
+      </label>
+      <nav class="cs-history-pagination" data-pagination aria-label="Страницы истории запросов"></nav>
+    </footer>
+  </section>
+
+  <dialog class="cs-history-period-dialog" data-period-dialog id="cs-history-period-dialog" aria-labelledby="cs-history-period-title">
+    <form data-period-form method="dialog">
+      <div class="cs-history-dialog-heading">
+        <h2 id="cs-history-period-title">Период запросов</h2>
+        <button class="cs-history-dialog-close" type="button" data-period-close aria-label="Закрыть">×</button>
+      </div>
+      <div class="cs-history-period-fields">
+        <label>С <input type="date" data-period-from></label>
+        <label>По <input type="date" data-period-to></label>
+      </div>
+      <p class="cs-history-period-error" data-period-error role="alert"></p>
+      <div class="cs-history-dialog-actions">
+        <button class="cs-history-reset-period" type="button" data-period-clear>Весь период</button>
+        <button class="cs-history-period-cancel" type="button" data-period-close>Отмена</button>
+        <button class="cs-history-period-apply" type="submit">Применить</button>
+      </div>
+    </form>
+  </dialog>
+</section>

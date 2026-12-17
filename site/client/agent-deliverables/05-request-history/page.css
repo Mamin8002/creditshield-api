@@ -1,0 +1,605 @@
+/* Styles are isolated to the request-history page. The host application supplies its shell and fonts. */
+.cs-page--history {
+  --cs-history-accent: #0738ee;
+  --cs-history-border: #d6dce7;
+  --cs-history-muted: #637087;
+  --cs-history-surface: #fff;
+  --cs-history-background: #fafbfd;
+  --cs-history-text: #111827;
+  width: 100%;
+  min-width: 0;
+  color: var(--cs-history-text);
+  font-family: Manrope, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.cs-page--history *,
+.cs-page--history *::before,
+.cs-page--history *::after { box-sizing: border-box; }
+.cs-page--history button,
+.cs-page--history input,
+.cs-page--history select { font: inherit; }
+.cs-page--history button { color: inherit; }
+.cs-page--history button:focus-visible,
+.cs-page--history a:focus-visible,
+.cs-page--history input:focus-visible,
+.cs-page--history select:focus-visible {
+  outline: 3px solid #6b91ff;
+  outline-offset: 2px;
+}
+.cs-page--history [hidden] { display: none !important; }
+.cs-history-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.cs-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 58px;
+  margin: 0 0 18px;
+}
+.cs-history-title-group { min-width: 0; }
+.cs-history-heading h1 {
+  margin: 0;
+  font-size: clamp(28px, 2.55vw, 40px);
+  line-height: 1.18;
+  font-weight: 700;
+  letter-spacing: -.045em;
+}
+.cs-history-heading-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18px;
+  min-width: 0;
+}
+.cs-history-api-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+  color: #647084;
+  font-size: 14px;
+}
+.cs-history-api-state[data-state="online"] { color: #137b35; }
+.cs-history-api-state[data-state="offline"] { color: #a52c31; }
+.cs-history-api-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-radius: 50%;
+  background: #9aa4b4;
+}
+.cs-history-api-state[data-state="online"] .cs-history-api-dot { background: #159447; }
+.cs-history-api-state[data-state="offline"] .cs-history-api-dot { background: #cf3942; }
+.cs-history-heading-divider { width: 1px; height: 32px; background: var(--cs-history-border); }
+.cs-history-notifications { display: grid; place-items: center; width: 36px; height: 42px; flex: 0 0 36px; color: #172033; }
+.cs-history-notifications svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cs-history-period-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--cs-history-border);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cs-history-period-button:hover { border-color: #9aabd0; background: #fbfcff; }
+.cs-history-period-button svg {
+  width: 19px;
+  height: 19px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cs-history-period-button .cs-history-chevron { width: 14px; height: 14px; }
+
+.cs-history-panel {
+  min-width: 0;
+  padding: 26px 15px 20px;
+  border: 1px solid var(--cs-history-border);
+  border-radius: 16px;
+  background: var(--cs-history-surface);
+}
+.cs-history-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  margin: 0 0 40px;
+}
+.cs-history-search,
+.cs-history-status-label,
+.cs-history-page-size-label { min-width: 0; }
+.cs-history-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 380px;
+  max-width: 490px;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--cs-history-border);
+  border-radius: 10px;
+  background: #fff;
+}
+.cs-history-search:focus-within { border-color: #7390e8; box-shadow: 0 0 0 2px #0738ee12; }
+.cs-history-search svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  fill: none;
+  stroke: #202b3e;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.cs-history-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--cs-history-text);
+}
+.cs-history-search input::placeholder { color: #6b7280; opacity: 1; }
+.cs-history-search input:focus-visible { outline: none; }
+.cs-history-status-label select,
+.cs-history-page-size-label select {
+  min-height: 52px;
+  max-width: 100%;
+  padding: 0 42px 0 15px;
+  border: 1px solid var(--cs-history-border);
+  border-radius: 10px;
+  appearance: none;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23111827' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  color: var(--cs-history-text);
+  cursor: pointer;
+}
+.cs-history-status-label { flex: 0 1 238px; }
+.cs-history-status-label select { width: 100%; }
+.cs-history-reset {
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cs-history-accent) !important;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cs-history-reset:hover,
+.cs-history-state-panel button:hover { background: #edf2ff; }
+.cs-history-export {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  margin-left: auto;
+  padding: 0 18px;
+  border: 1px solid var(--cs-history-border);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cs-history-export:hover:not(:disabled) { border-color: #9aabd0; background: #fbfcff; }
+.cs-history-export svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cs-history-export:disabled { opacity: .48; cursor: not-allowed; }
+
+.cs-history-feedback {
+  margin: -24px 0 14px;
+  color: var(--cs-history-muted);
+  font-size: 13px;
+}
+.cs-history-table-wrap { width: 100%; min-width: 0; }
+.cs-history-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: left;
+  font-size: 18px;
+}
+.cs-history-table th {
+  height: 50px;
+  padding: 7px 11px;
+  background: #f0f3f7;
+  color: #222b3a;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cs-history-table th:first-child { border-radius: 9px 0 0 9px; }
+.cs-history-table th:last-child { border-radius: 0 9px 9px 0; }
+.cs-history-table th:nth-child(1) { width: 18.5%; }
+.cs-history-table th:nth-child(2) { width: 22.5%; }
+.cs-history-table th:nth-child(3) { width: 18%; }
+.cs-history-table th:nth-child(4) { width: 13.5%; }
+.cs-history-table th:nth-child(5) { width: 21%; }
+.cs-history-table th:nth-child(6) { width: 6.5%; }
+.cs-history-table th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cs-history-sort-indicator { color: var(--cs-history-accent); font-size: 18px; }
+.cs-history-table td {
+  height: 55px;
+  padding: 9px 11px;
+  border-bottom: 1px solid #dfe4ec;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.cs-history-table tbody tr:not(.cs-history-skeleton-row) { cursor: pointer; transition: background-color .12s ease; }
+.cs-history-table tbody tr:not(.cs-history-skeleton-row):hover { background: #f5f8ff; }
+.cs-history-table tbody tr:focus-visible { outline: 2px solid #7390e8; outline-offset: -2px; }
+.cs-history-table td:first-child a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 500;
+}
+.cs-history-table td:first-child a:hover { color: var(--cs-history-accent); text-decoration: underline; }
+.cs-history-table td:last-child { text-align: right; }
+.cs-history-open-icon {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border-top: 2px solid #222b3a;
+  border-right: 2px solid #222b3a;
+  transform: rotate(45deg);
+  vertical-align: middle;
+}
+.cs-history-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 33px;
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #edf0f4;
+  color: #4b5563;
+  font-size: 16px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.cs-history-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.cs-history-status--ready { color: #08752d; background: #e2f9e7; }
+.cs-history-status--processing { color: #1552a8; background: #e4efff; }
+.cs-history-status--limited { color: #875014; background: #fff0d6; }
+.cs-history-status--error { color: #a51d27; background: #ffe5e6; }
+.cs-history-status--unknown { color: #566174; background: #eef1f5; }
+.cs-history-skeleton-row td { height: 55px; }
+.cs-history-skeleton-row td span {
+  display: block;
+  width: min(74%, 150px);
+  height: 13px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #f1f3f7 25%, #f8f9fb 50%, #f1f3f7 75%);
+  background-size: 200% 100%;
+  animation: cs-history-shimmer 1.3s linear infinite;
+}
+.cs-history-skeleton-row td:nth-child(3) span { width: 95px; height: 28px; border-radius: 18px; }
+@keyframes cs-history-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cs-history-skeleton-row td span { animation: none; }
+  .cs-history-table tbody tr:not(.cs-history-skeleton-row) { transition: none; }
+}
+
+.cs-history-footer {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto minmax(250px, 1fr);
+  align-items: center;
+  gap: 16px;
+  margin-top: 66px;
+}
+.cs-history-range { margin: 0; color: #161c28; white-space: nowrap; }
+.cs-history-page-size-label select { min-height: 46px; padding-left: 14px; }
+.cs-history-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 0;
+}
+.cs-history-pagination button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 43px;
+  min-height: 43px;
+  padding: 5px 9px;
+  border: 1px solid var(--cs-history-border);
+  border-radius: 9px;
+  background: #fff;
+  cursor: pointer;
+}
+.cs-history-pagination button:hover:not(:disabled) { border-color: #9caed8; background: #f8faff; }
+.cs-history-pagination button[aria-current="page"] {
+  border-color: var(--cs-history-accent);
+  background: var(--cs-history-accent);
+  color: #fff;
+}
+.cs-history-pagination button:disabled { opacity: .42; cursor: default; }
+.cs-history-pagination .cs-history-page-ellipsis {
+  min-width: 22px;
+  color: #687386;
+  text-align: center;
+}
+
+.cs-history-state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  padding: 30px 18px;
+  text-align: center;
+  color: #4d596d;
+}
+.cs-history-state-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: #f1f4fa;
+  color: #52627c;
+}
+.cs-history-state-icon svg {
+  width: 31px;
+  height: 31px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cs-history-state-panel p { margin: 0 0 12px; }
+.cs-history-state-panel button {
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cs-history-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cs-history-error .cs-history-state-icon { background: #fff0f0; color: #a83239; }
+.cs-history-error [data-error-message] { color: #7d242b; }
+
+.cs-history-period-dialog {
+  width: min(540px, calc(100vw - 28px));
+  max-width: none;
+  padding: 0;
+  border: 1px solid var(--cs-history-border);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--cs-history-text);
+  box-shadow: 0 18px 60px #10234a24;
+}
+.cs-history-period-dialog::backdrop { background: #101b315c; }
+.cs-history-period-dialog form { padding: 22px; }
+.cs-history-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.cs-history-dialog-heading h2 { margin: 0; font-size: 22px; letter-spacing: -.025em; }
+.cs-history-dialog-close {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 28px;
+  cursor: pointer;
+}
+.cs-history-dialog-close:hover { background: #f1f4f8; }
+.cs-history-period-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 22px; }
+.cs-history-period-fields label { display: grid; gap: 7px; color: #596579; font-size: 14px; }
+.cs-history-period-fields input {
+  width: 100%;
+  min-height: 45px;
+  padding: 8px 10px;
+  border: 1px solid var(--cs-history-border);
+  border-radius: 9px;
+  color: var(--cs-history-text);
+  background: #fff;
+}
+.cs-history-period-error { min-height: 20px; margin: 10px 0 0; color: #a51d27; font-size: 13px; }
+.cs-history-dialog-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cs-history-dialog-actions button {
+  min-height: 42px;
+  padding: 8px 13px;
+  border: 1px solid var(--cs-history-border);
+  border-radius: 9px;
+  background: #fff;
+  cursor: pointer;
+}
+.cs-history-dialog-actions button:hover { background: #f7f9fc; }
+.cs-history-dialog-actions .cs-history-reset-period { margin-right: auto; border-color: transparent; color: var(--cs-history-accent); }
+.cs-history-dialog-actions .cs-history-period-apply { border-color: var(--cs-history-accent); background: var(--cs-history-accent); color: #fff; }
+
+@media (max-width: 1180px) {
+  .cs-history-panel { padding-right: 12px; padding-left: 12px; }
+  .cs-history-toolbar { gap: 9px; margin-bottom: 28px; }
+  .cs-history-search { flex-basis: 300px; }
+  .cs-history-export { padding-right: 12px; padding-left: 12px; }
+  .cs-history-table { font-size: 16px; }
+  .cs-history-table th { font-size: 14px; }
+  .cs-history-status { gap: 6px; padding-right: 9px; padding-left: 9px; font-size: 14px; }
+  .cs-history-footer { grid-template-columns: minmax(120px, 1fr) auto minmax(220px, 1fr); gap: 10px; margin-top: 42px; }
+  .cs-history-pagination { gap: 5px; }
+  .cs-history-pagination button { min-width: 38px; min-height: 40px; }
+}
+@media (max-width: 960px) {
+  .cs-history-heading { align-items: flex-start; }
+  .cs-history-heading h1 { font-size: 34px; }
+  .cs-history-heading-actions { gap: 10px; }
+  .cs-history-toolbar { flex-wrap: wrap; }
+  .cs-history-search { flex: 1 1 320px; max-width: none; }
+  .cs-history-status-label { flex: 1 1 190px; }
+  .cs-history-status-label select { min-height: 48px; }
+  .cs-history-export { min-height: 48px; margin-left: auto; }
+  .cs-history-table th { padding-right: 7px; padding-left: 7px; }
+  .cs-history-table td { padding-right: 7px; padding-left: 7px; }
+  .cs-history-table th:nth-child(1) { width: 18%; }
+  .cs-history-table th:nth-child(2) { width: 23%; }
+  .cs-history-table th:nth-child(3) { width: 19%; }
+  .cs-history-table th:nth-child(4) { width: 12%; }
+  .cs-history-table th:nth-child(5) { width: 21%; }
+  .cs-history-table th:nth-child(6) { width: 7%; }
+  .cs-history-status { white-space: normal; }
+  .cs-history-footer { grid-template-columns: 1fr auto; }
+  .cs-history-pagination { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (max-width: 680px) {
+  .cs-page--history { font-size: 15px; }
+  .cs-history-heading { display: block; min-height: 0; margin-bottom: 14px; }
+  .cs-history-heading h1 { font-size: 29px; }
+  .cs-history-heading-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    justify-content: initial;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .cs-history-api-state { min-width: 0; white-space: normal; font-size: 12px; }
+  .cs-history-heading-divider,
+  .cs-history-notifications { display: none; }
+  .cs-history-period-button { min-width: 0; min-height: 40px; gap: 6px; padding: 6px 8px; font-size: 12px; }
+  .cs-history-period-button [data-period-label] { max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cs-history-period-button svg { width: 16px; height: 16px; }
+  .cs-history-panel { padding: 13px 10px 14px; border-radius: 13px; }
+  .cs-history-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 16px; }
+  .cs-history-search { grid-column: 1 / -1; width: 100%; min-height: 48px; padding-right: 12px; padding-left: 12px; }
+  .cs-history-search input { font-size: 15px; }
+  .cs-history-status-label { grid-column: 1 / -1; }
+  .cs-history-status-label select { min-height: 46px; }
+  .cs-history-reset { min-height: 42px; padding-right: 8px; padding-left: 8px; }
+  .cs-history-export { min-height: 42px; margin-left: 0; padding: 0 10px; font-size: 14px; }
+  .cs-history-export svg { width: 18px; height: 18px; }
+  .cs-history-feedback { margin: -6px 0 10px; }
+  .cs-history-table { display: block; width: 100%; table-layout: auto; font-size: 14px; }
+  .cs-history-table thead { display: none; }
+  .cs-history-table tbody { display: grid; gap: 10px; }
+  .cs-history-table tbody tr:not(.cs-history-skeleton-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 5px 10px;
+    padding: 12px 11px 9px;
+    border: 1px solid var(--cs-history-border);
+    border-radius: 10px;
+    background: #fff;
+  }
+  .cs-history-table tbody tr:not(.cs-history-skeleton-row):hover { background: #f8faff; }
+  .cs-history-table td {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: auto;
+    min-height: 27px;
+    padding: 0;
+    border: 0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .cs-history-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    margin-right: 5px;
+    color: #677286;
+    font-size: 11px;
+  }
+  .cs-history-table td:nth-child(1),
+  .cs-history-table td:nth-child(2),
+  .cs-history-table td:nth-child(3) { grid-column: 1 / -1; }
+  .cs-history-table td:nth-child(1)::before { content: "ID запроса"; }
+  .cs-history-table td:nth-child(2)::before { content: "Дата и время"; }
+  .cs-history-table td:nth-child(3)::before { content: "Статус"; }
+  .cs-history-table td:nth-child(4)::before { content: "Уточнения"; }
+  .cs-history-table td:nth-child(5)::before { content: "Время обработки"; }
+  .cs-history-table td:nth-child(6) { display: none; }
+  .cs-history-table td:nth-child(4), .cs-history-table td:nth-child(5) { justify-content: flex-start; }
+  .cs-history-table td:first-child a { min-height: 27px; font-weight: 700; }
+  .cs-history-status { min-height: 28px; padding: 3px 8px; font-size: 12px; }
+  .cs-history-status::before { width: 7px; height: 7px; flex-basis: 7px; }
+  .cs-history-skeleton-row { display: none; }
+  .cs-history-footer { display: grid; grid-template-columns: 1fr auto; gap: 12px 8px; margin-top: 18px; }
+  .cs-history-range { font-size: 13px; white-space: normal; }
+  .cs-history-page-size-label select { min-height: 40px; padding-right: 33px; padding-left: 10px; font-size: 13px; background-position: right 9px center; }
+  .cs-history-pagination { grid-column: 1 / -1; justify-content: center; flex-wrap: wrap; gap: 5px; }
+  .cs-history-pagination button { min-width: 35px; min-height: 36px; padding: 4px 7px; font-size: 13px; }
+  .cs-history-state-panel { min-height: 220px; padding: 24px 10px; font-size: 14px; }
+  .cs-history-period-dialog form { padding: 16px; }
+  .cs-history-period-fields { grid-template-columns: 1fr; gap: 11px; margin-top: 16px; }
+  .cs-history-dialog-actions { justify-content: stretch; }
+  .cs-history-dialog-actions button { flex: 1 1 auto; }
+  .cs-history-dialog-actions .cs-history-reset-period { margin-right: 0; }
+}
+@media (max-width: 360px) {
+  .cs-history-heading h1 { font-size: 26px; }
+  .cs-history-api-state { gap: 6px; font-size: 11px; }
+  .cs-history-period-button { gap: 4px; padding: 6px; font-size: 12px; }
+  .cs-history-period-button [data-period-label] { max-width: 74px; }
+  .cs-history-toolbar { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .cs-history-export { gap: 6px; padding: 0 7px; font-size: 12px; }
+  .cs-history-reset { padding-right: 4px; padding-left: 4px; font-size: 13px; }
+  .cs-history-table tbody tr:not(.cs-history-skeleton-row) { padding-right: 8px; padding-left: 8px; }
+  .cs-history-table td::before { font-size: 10px; }
+}
