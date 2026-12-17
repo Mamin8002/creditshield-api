@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Вход в кабинет CreditShield для сотрудников банков и МФО.">
+  <title>Вход в кабинет · CreditShield</title>
+  <link rel="icon" href="/agent-deliverables/02-login/assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/agent-deliverables/02-login/assets/Manrope_400Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/agent-deliverables/02-login/assets/Manrope_700Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/agent-deliverables/02-login/page.css">
+  <script defer src="/agent-deliverables/02-login/page.js"></script>
+</head>
+<body style="margin: 0">
+  <div class="cs-page--login" data-cs-login-root data-cs-login-auto-mount>
+    <main class="cs-login__main" aria-label="Вход в кабинет CreditShield">
+      <a class="cs-login__brand" href="/" aria-label="CreditShield — на главную">
+        <img src="/agent-deliverables/02-login/assets/logo.svg" alt="CreditShield" width="270" height="48">
+      </a>
+
+      <section class="cs-login__content" aria-labelledby="cs-login-title">
+        <a class="cs-login__back" href="/">← На главную</a>
+        <h1 class="cs-login__title" id="cs-login-title">Вход в кабинет</h1>
+        <p class="cs-login__subtitle">Для сотрудников банков и МФО</p>
+
+        <form class="cs-login__form" novalidate>
+          <div class="cs-login__field">
+            <label class="cs-login__label" for="cs-login-email">Рабочая почта</label>
+            <input
+              class="cs-login__input"
+              id="cs-login-email"
+              name="email"
+              type="email"
+              required
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              aria-describedby="cs-login-email-error"
+            >
+            <small class="cs-login__field-error" id="cs-login-email-error"></small>
+          </div>
+
+          <div class="cs-login__field cs-login__password-field">
+            <div class="cs-login__field-line">
+              <label class="cs-login__label" for="cs-login-password">Пароль</label>
+              <a class="cs-login__forgot" href="/forgot-password">Забыли пароль?</a>
+            </div>
+            <div class="cs-login__password-box">
+              <input
+                class="cs-login__input cs-login__password-input"
+                id="cs-login-password"
+                name="password"
+                type="password"
+                required
+                autocomplete="current-password"
+                aria-describedby="cs-login-password-error"
+              >
+              <button
+                class="cs-login__eye"
+                type="button"
+                aria-label="Показать пароль"
+                aria-controls="cs-login-password"
+                aria-pressed="false"
+              >
+                <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                  <path d="M1 11Q13 -6 25 11Q13 28 1 11Z"></path>
+                  <circle cx="13" cy="11" r="4"></circle>
+                  <path class="cs-login__eye-slash" d="M3 1L23 21" visibility="hidden"></path>
+                </svg>
+              </button>
+            </div>
+            <small class="cs-login__field-error" id="cs-login-password-error"></small>
+          </div>
+
+          <button class="cs-login__submit" type="submit">Войти <span aria-hidden="true">→</span></button>
+          <p class="cs-login__access">Нет доступа? <a href="/#contact">Обсудить подключение</a></p>
+          <p class="cs-login__status" role="status" aria-live="polite" aria-atomic="true"></p>
+        </form>
+      </section>
+
+      <footer class="cs-login__footer">
+        <span>© CreditShield</span>
+        <a href="/privacy">Конфиденциальность</a>
+      </footer>
+    </main>
+
+    <aside class="cs-login__art" aria-hidden="true"></aside>
+  </div>
+</body>
+</html>
