@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Обзор организации · CreditShield</title>
+  <link rel="stylesheet" href="./page.css">
+  <style>html,body{min-height:100%;margin:0}body{background:#fafbfd}</style>
+  <script src="./page.js" defer></script>
+  <script defer>
+    window.addEventListener('DOMContentLoaded', function () {
+      var root = document.getElementById('dashboard-root');
+      if (root && window.CreditShieldPages && window.CreditShieldPages.dashboard) {
+        window.CreditShieldPages.dashboard.mount(root, window.CreditShieldServices || {});
+      }
+    });
+  </script>
+</head>
+<body>
+  <main id="dashboard-root" aria-label="Обзор организации"></main>
+</body>
+</html>
