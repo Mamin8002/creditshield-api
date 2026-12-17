@@ -1,0 +1,10 @@
+{
+  "name": "creditshield-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CreditShield multi-page frontend",
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check app.js && node --check router.js && node --check server.mjs && node --check api-client.js && node --check agent-deliverables/02-login/page.js && node --check agent-deliverables/03-password-recovery/page.js && node --check agent-deliverables/04-dashboard/page.js && node --check agent-deliverables/05-request-history/page.js && node --check agent-deliverables/06-request-details/page.js && node --check agent-deliverables/07-api-keys/page.js && node --check agent-deliverables/08-api-docs/page.js && node --check agent-deliverables/09-billing/page.js && node --check agent-deliverables/10-organization-settings/page.js && node --check agent-deliverables/11-user-profile/page.js && node --check agent-deliverables/12-notifications/page.js && node --check agent-deliverables/13-support/page.js && node --check agent-deliverables/14-system-pages/page.js && node --check agent-deliverables/15-admin-panel/page.js"
+  }
+}
