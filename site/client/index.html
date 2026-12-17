@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="CreditShield помогает банкам и МФО объяснять клиентам доступные сведения после отказа в кредите простым языком.">
+  <title>CreditShield — объясняйте отказ в кредите простым языком</title>
+  <link rel="icon" href="/creditshield/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/creditshield/Manrope_400Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/creditshield/Manrope_700Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/creditshield/art.css?v=3">
+  <link rel="stylesheet" href="/styles.css?v=3">
+  <link rel="stylesheet" href="/app-shell.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/02-login/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/03-password-recovery/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/04-dashboard/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/05-request-history/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/06-request-details/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/07-api-keys/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/08-api-docs/page.css?v=12">
+  <link rel="stylesheet" href="/agent-deliverables/09-billing/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/10-organization-settings/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/11-user-profile/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/12-notifications/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/13-support/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/14-system-pages/page.css?v=2">
+  <link rel="stylesheet" href="/agent-deliverables/15-admin-panel/page.css?v=1">
+  <script defer src="/app.js"></script>
+  <script defer src="/agent-deliverables/02-login/page.js"></script>
+  <script defer src="/agent-deliverables/03-password-recovery/page.js"></script>
+  <script defer src="/agent-deliverables/04-dashboard/page.js"></script>
+  <script defer src="/agent-deliverables/05-request-history/page.js"></script>
+  <script defer src="/agent-deliverables/06-request-details/page.js"></script>
+  <script defer src="/agent-deliverables/07-api-keys/page.js?v=2"></script>
+  <script defer src="/agent-deliverables/08-api-docs/page.js?v=31"></script>
+  <script defer src="/agent-deliverables/09-billing/page.js"></script>
+  <script defer src="/agent-deliverables/10-organization-settings/page.js"></script>
+  <script defer src="/agent-deliverables/11-user-profile/page.js"></script>
+  <script defer src="/agent-deliverables/12-notifications/page.js"></script>
+  <script defer src="/agent-deliverables/13-support/page.js"></script>
+  <script defer src="/agent-deliverables/14-system-pages/page.js"></script>
+  <script defer src="/agent-deliverables/15-admin-panel/page.js?v=4"></script>
+  <script defer src="/api-client.js?v=5"></script>
+  <script defer src="/router.js?v=8"></script>
+</head>
+<body id="top">
+  <div id="home-page" data-home-page>
+  <a class="skip-link" href="#main">Перейти к содержимому</a>
+
+  <header class="site-header" id="site-header">
+    <div class="header-inner container">
+      <a class="brand" href="#top" aria-label="CreditShield — на главную">
+        <img src="/creditshield/logo.svg" alt="CreditShield" width="270" height="48">
+      </a>
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="main-nav">
+        <span></span><span></span><span></span>
+      </button>
+      <nav class="main-nav" id="main-nav" aria-label="Основная навигация">
+        <a href="#product">Продукт</a>
+        <a href="#integration">Интеграция</a>
+        <a class="nav-link" href="/docs">Документация</a>
+        <a class="mobile-login-link nav-link" href="/login">Войти ↗</a>
+      </nav>
+      <a class="login-link" href="/login">Войти <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">ДЛЯ БАНКОВ И МФО</p>
+          <h1 id="hero-title"><span>Объясняйте</span><span>отказ в кредите</span><span class="accent">простым языком</span></h1>
+          <p class="hero-description">CreditShield помогает клиенту понять ответ банка и задать уточняющие вопросы прямо в вашем приложении.</p>
+          <div class="hero-actions">
+            <a class="button button-dark" href="#contact">Обсудить подключение <span aria-hidden="true">↗</span></a>
+            <a class="watch-link" href="#conversation"><span class="play-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M5 3.5 12 8l-7 4.5z" fill="currentColor"/></svg></span>Посмотреть диалог</a>
+          </div>
+        </div>
+
+        <div class="hero-visual cs-art cs-hero">
+          <div class="cs-chat hero-chat">
+            <header><img src="/creditshield/bank.svg" alt="" width="36" height="36"><strong>Чат с банком</strong></header>
+            <p class="cs-msg cs-user">Почему мне отказали?</p>
+            <p class="cs-msg">Банк указал причину отказа — высокая долговая нагрузка.</p>
+            <button class="hero-question" id="hero-question" type="button">Что я могу сделать? <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="steps-section" id="product" aria-labelledby="steps-title">
+      <div class="container steps-inner">
+        <div class="section-heading-row">
+          <h2 id="steps-title">Как это работает</h2>
+          <div class="steps-controls" aria-label="Выбор шага">
+            <span class="steps-counter" id="steps-counter" aria-live="polite">01 / 03</span>
+            <button class="round-button" type="button" id="step-prev" aria-label="Предыдущий шаг">←</button>
+            <button class="round-button" type="button" id="step-next" aria-label="Следующий шаг">→</button>
+          </div>
+        </div>
+        <div class="steps-grid" id="steps-grid">
+          <button class="step-item is-selected" type="button" data-step="0" aria-pressed="true">
+            <span class="step-art"><img class="cs-icon" src="/creditshield/step-chat.webp" alt="" width="280" height="260" loading="lazy"></span>
+            <span class="step-caption"><span class="step-number">01</span><span>Клиент задаёт<br>вопрос</span></span>
+          </button>
+          <span class="step-connector" aria-hidden="true"></span>
+          <button class="step-item" type="button" data-step="1" aria-pressed="false">
+            <span class="step-art"><img class="cs-icon" src="/creditshield/step-api.webp" alt="" width="280" height="260" loading="lazy"></span>
+            <span class="step-caption"><span class="step-number">02</span><span>Банк передаёт<br>данные</span></span>
+          </button>
+          <span class="step-connector" aria-hidden="true"></span>
+          <button class="step-item" type="button" data-step="2" aria-pressed="false">
+            <span class="step-art"><img class="cs-icon" src="/creditshield/step-reply.webp" alt="" width="280" height="260" loading="lazy"></span>
+            <span class="step-caption"><span class="step-number">03</span><span>Клиент получает<br>ответ</span></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="conversation-section" id="conversation" aria-labelledby="conversation-title">
+      <div class="container conversation-inner">
+        <div class="conversation-art cs-art cs-conversation-art">
+          <div class="cs-phone phone-shell">
+            <div class="phone-status" aria-hidden="true"><span>9:41</span><span>● ● ▰</span></div>
+            <header class="phone-header"><img src="/creditshield/bank.svg" alt="" width="27" height="27"><strong>Чат с банком</strong></header>
+            <div class="phone-messages" id="phone-messages" aria-live="polite" aria-relevant="additions text">
+              <div class="phone-bubble"><strong class="phone-speaker">Банк</strong><span>У вас не было просрочек. Но у вас высокая долговая нагрузка, из каждых 100 рублей дохода около 60 уже уходит на выплаты по кредитам.</span></div>
+              <div class="phone-bubble phone-user"><strong class="phone-speaker">Клиент</strong><span>Я же плачу вовремя. Почему это важно?</span></div>
+              <div class="phone-bubble"><strong class="phone-speaker">Банк</strong><span>Вы справляетесь с нынешними платежами. Вопрос в том, сколько останется на обычные расходы, если добавится ещё один.</span></div>
+              <div class="phone-bubble phone-user"><strong class="phone-speaker">Клиент</strong><span>Что я могу сделать?</span></div>
+              <div class="phone-bubble"><strong class="phone-speaker">Банк</strong><span>Посмотрите, сколько у вас обычно остаётся к концу месяца. Сравните эту сумму с платежом по новому кредиту. Если денег остаётся впритык, можно вернуться к заявке, когда закончится один из текущих кредитов.</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="conversation-copy">
+          <h2 id="conversation-title">Диалог<br>продолжается</h2>
+          <p>Клиент может уточнить, что повлияло на оценку риска.</p>
+          <div class="question-list" id="question-list" aria-label="Примеры уточняющих вопросов">
+            <button class="question-button" type="button" data-question="debt">Почему это важно? <span aria-hidden="true">→</span></button>
+            <button class="question-button" type="button" data-question="change">Что я могу сделать? <span aria-hidden="true">→</span></button>
+          </div>
+          <button class="text-action" id="unknown-question" type="button">А если причина неизвестна?</button>
+          <button class="text-action restart-action" id="restart-chat" type="button">Начать заново</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="integration-section" id="integration" aria-labelledby="integration-title">
+      <div class="container integration-inner">
+        <div class="integration-copy">
+          <h2 id="integration-title">Интеграция<br>через API</h2>
+          <p>Подключите CreditShield к вашим системам и передавайте данные для объяснения решения в чате.</p>
+          <a class="button button-outline-light" href="/docs">Открыть документацию <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="code-panel" aria-label="Пример JSON-запроса">
+          <div class="code-panel-heading"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Пример запроса</span><button class="copy-code" id="copy-code" type="button">Копировать</button></div>
+          <pre><code id="sample-code">{
+  <span class="code-key">"features"</span>: {
+    <span class="code-key">"RevolvingUtilizationOfUnsecuredLines"</span>: <span class="code-number">0.72</span>,
+    <span class="code-key">"age"</span>: <span class="code-number">43</span>,
+    <span class="code-key">"NumberOfTime30-59DaysPastDueNotWorse"</span>: <span class="code-number">1</span>,
+    <span class="code-key">"DebtRatio"</span>: <span class="code-number">0.36</span>,
+    <span class="code-key">"MonthlyIncome"</span>: <span class="code-number">5200</span>,
+    <span class="code-key">"NumberOfOpenCreditLinesAndLoans"</span>: <span class="code-number">8</span>,
+    <span class="code-key">"NumberOfTimes90DaysLate"</span>: <span class="code-number">0</span>,
+    <span class="code-key">"NumberRealEstateLoansOrLines"</span>: <span class="code-number">1</span>,
+    <span class="code-key">"NumberOfTime60-89DaysPastDueNotWorse"</span>: <span class="code-number">0</span>,
+    <span class="code-key">"NumberOfDependents"</span>: <span class="code-number">1</span>
+  }
+}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="data-section" aria-labelledby="data-title">
+      <div class="container data-inner">
+        <div class="data-copy">
+          <h2 id="data-title">Контроль<br>данных</h2>
+          <div class="data-points">
+            <div class="data-point">
+              <span class="data-icon" aria-hidden="true"><svg viewBox="0 0 64 64"><rect x="13" y="27" width="38" height="29" rx="5"/><path d="M21 27v-8a11 11 0 0 1 22 0v8M32 38v8"/></svg></span>
+              <p>Банк определяет,<br>что можно раскрыть</p>
+            </div>
+            <div class="data-point">
+              <span class="data-icon" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M13 18h38M13 32h38M13 46h38"/><circle cx="25" cy="18" r="5"/><circle cx="42" cy="32" r="5"/><circle cx="21" cy="46" r="5"/></svg></span>
+              <p>Решение остаётся<br>за банком</p>
+            </div>
+          </div>
+        </div>
+        <img class="data-shield cs-shield" src="/creditshield/shield.webp" alt="" width="475" height="540" loading="lazy">
+      </div>
+    </section>
+
+    <section class="contact-section cs-contact" id="contact" aria-labelledby="contact-title">
+      <div class="container contact-inner">
+        <div class="contact-copy"><h2 id="contact-title">Обсудить<br>подключение</h2></div>
+        <div class="contact-card">
+          <form id="contact-form" novalidate>
+            <div class="field-group">
+              <label for="organization">Организация</label>
+              <input id="organization" name="organization" type="text" autocomplete="organization" required aria-describedby="organization-error">
+              <small class="field-error" id="organization-error"></small>
+            </div>
+            <div class="field-group">
+              <label for="organization-type">Тип организации</label>
+              <select id="organization-type" name="organizationType" required>
+                <option value="bank">Банк</option>
+                <option value="mfo">Микрофинансовая организация</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="name">Имя</label>
+              <input id="name" name="name" type="text" autocomplete="name" required aria-describedby="name-error">
+              <small class="field-error" id="name-error"></small>
+            </div>
+            <div class="field-group">
+              <label for="email">Рабочая почта</label>
+              <input id="email" name="email" type="email" autocomplete="email" required inputmode="email" aria-describedby="email-error">
+              <small class="field-error" id="email-error"></small>
+            </div>
+            <div class="field-group">
+              <label for="phone">Телефон (необязательно)</label>
+              <input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" aria-describedby="phone-error">
+              <small class="field-error" id="phone-error"></small>
+            </div>
+            <button class="button button-dark submit-button" id="contact-submit" type="submit">Отправить заявку <span aria-hidden="true">↗</span></button>
+            <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="footer-brand" href="#top" aria-label="CreditShield — наверх"><img src="/creditshield/logo.svg" alt="CreditShield" width="210" height="38"></a>
+      <nav class="footer-nav" aria-label="Дополнительная навигация">
+        <a href="/docs">Документация</a>
+        <a href="/privacy/">Конфиденциальность</a>
+      </nav>
+      <a class="back-to-top" href="#top" aria-label="Вернуться наверх">↑</a>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <div id="standalone-page" class="cs-standalone-host" hidden></div>
+
+  <div id="cabinet-app" class="cs-cabinet-app" hidden>
+    <aside class="cs-sidebar" id="cs-sidebar" aria-label="Навигация кабинета">
+      <div class="cs-sidebar-brand-row">
+        <a class="cs-sidebar-brand" href="/" aria-label="CreditShield — на главную">
+          <img src="/creditshield/logo.svg" alt="CreditShield" width="230" height="42">
+        </a>
+        <div class="cs-shell-bell-host" id="cs-notifications-desktop"></div>
+      </div>
+      <div class="cs-sidebar-organization">
+        <span class="cs-sidebar-org-mark" aria-hidden="true">CS</span>
+        <span><strong data-shell-organization>Организация</strong><small>Рабочее пространство</small></span>
+      </div>
+      <nav class="cs-sidebar-nav" aria-label="Разделы кабинета">
+        <a href="/dashboard" data-app-nav="/dashboard"><span class="cs-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"></rect><rect x="13" y="3" width="8" height="5" rx="1.5"></rect><rect x="13" y="10" width="8" height="11" rx="1.5"></rect><rect x="3" y="13" width="8" height="8" rx="1.5"></rect></svg></span>Обзор</a>
+        <a href="/requests" data-app-nav="/requests"><span class="cs-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h10l4 4v14H7z"></path><path d="M17 3v5h4M10 12h8M10 16h8"></path></svg></span>История запросов</a>
+        <a href="/api-keys" data-app-nav="/api-keys"><span class="cs-nav-icon" aria-hidden="true"><rect x="3" y="10" width="18" height="11" rx="2"></rect><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"></path></svg></span>API-ключи</a>
+        <a href="/docs" data-app-nav="/docs"><span class="cs-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"></path></svg></span>Документация</a>
+        <a href="/billing" data-app-nav="/billing"><span class="cs-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2"></rect><path d="M3 10h18M7 15h4"></path></svg></span>Тариф и платежи</a>
+        <a href="/settings" data-app-nav="/settings"><span class="cs-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"></path><circle cx="12" cy="12" r="4"></circle></svg></span>Настройки</a>
+      </nav>
+      <div class="cs-sidebar-bottom">
+        <a href="/support" data-app-nav="/support"><span class="cs-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v12H9l-5 4z"></path><path d="M8 9h8M8 13h5"></path></svg></span>Поддержка</a>
+        <div class="cs-sidebar-profile" id="cs-profile-menu-host"><span class="cs-profile-avatar" aria-hidden="true">CS</span><span><strong>Профиль</strong><small>Загрузка…</small></span></div>
+      </div>
+    </aside>
+    <button class="cs-sidebar-backdrop" id="cs-sidebar-backdrop" type="button" aria-label="Закрыть навигацию" tabindex="-1"></button>
+    <div class="cs-cabinet-main">
+      <header class="cs-cabinet-mobilebar">
+        <button class="cs-mobile-menu-button" id="cs-mobile-menu" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="cs-sidebar"><span></span><span></span><span></span></button>
+        <a href="/" aria-label="CreditShield — на главную"><img src="/creditshield/logo.svg" alt="CreditShield" width="185" height="34"></a>
+        <span class="cs-mobilebar-caption">Кабинет</span>
+        <div class="cs-shell-bell-host cs-shell-bell-host--mobile" id="cs-notifications-mobile"></div>
+      </header>
+      <main id="cs-route-content" class="cs-route-content" tabindex="-1"></main>
+      <footer class="cs-cabinet-footer"><span>© CreditShield</span><a href="/support">Поддержка</a></footer>
+    </div>
+  </div>
+</body>
+</html>
