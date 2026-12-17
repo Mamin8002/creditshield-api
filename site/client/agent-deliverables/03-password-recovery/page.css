@@ -1,0 +1,467 @@
+@font-face {
+  font-family: "CS Manrope";
+  src: url("/agent-deliverables/03-password-recovery/assets/Manrope_400Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "CS Manrope";
+  src: url("/agent-deliverables/03-password-recovery/assets/Manrope_700Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+.cs-page--recovery,
+.cs-page--recovery * {
+  box-sizing: border-box;
+}
+
+.cs-page--recovery {
+  min-height: 100vh;
+  min-height: 100svh;
+  color: #090909;
+  background: #fff;
+  font-family: "CS Manrope", Manrope, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  isolation: isolate;
+}
+
+.cs-page--recovery button,
+.cs-page--recovery input {
+  color: inherit;
+  font: inherit;
+}
+
+.cs-page--recovery button,
+.cs-page--recovery a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cs-page--recovery a {
+  color: #0738ee;
+  text-decoration: none;
+}
+
+.cs-page--recovery a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cs-page--recovery :focus-visible {
+  outline: 3px solid #164dfa;
+  outline-offset: 3px;
+}
+
+.cs-recovery__layout {
+  display: grid;
+  grid-template-columns: 50.63% minmax(0, 49.37%);
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+.cs-recovery__main {
+  display: flex;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  flex-direction: column;
+  gap: 32px;
+  padding: 40px clamp(32px, 3.98vw, 63px) 28px;
+}
+
+.cs-recovery__brand {
+  display: block;
+  width: min(270px, 72%);
+  flex: 0 0 auto;
+}
+
+.cs-recovery__brand img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.cs-recovery__content {
+  width: min(566px, 100%);
+  margin: clamp(48px, 8.5vh, 85px) auto auto;
+  overflow-wrap: anywhere;
+}
+
+.cs-recovery__back {
+  display: inline-block;
+  color: #090909 !important;
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+.cs-recovery__step {
+  animation: cs-recovery-appear 280ms ease-out both;
+}
+
+.cs-recovery__step[hidden] {
+  display: none !important;
+}
+
+.cs-recovery__step h1 {
+  margin: 22px 0 12px;
+  font-size: clamp(40px, 3.55vw, 56px);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.cs-recovery__step h1:focus {
+  outline: none;
+}
+
+.cs-recovery__step p {
+  max-width: 36em;
+  margin: 0;
+  color: #484850;
+  font-size: clamp(18px, 1.3vw, 21px);
+  line-height: 1.38;
+}
+
+.cs-recovery__step--with-icon > .cs-recovery__icon {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin: 28px 0 0;
+  fill: none;
+  stroke: #0738ee;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.cs-recovery__step--with-icon h1 {
+  margin-top: 14px;
+}
+
+.cs-recovery__form {
+  width: 100%;
+  margin: 32px 0 0;
+}
+
+.cs-recovery__field + .cs-recovery__field {
+  margin-top: 22px;
+}
+
+.cs-recovery__field label {
+  display: block;
+  color: #090909;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.cs-recovery__input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 56px;
+  margin-top: 10px;
+  padding: 0 14px;
+  border: 1px solid #878a94;
+  border-radius: 11px;
+  background: #fff;
+  font-size: 16px !important;
+  line-height: 1.3;
+  transition: border-color 140ms ease;
+}
+
+.cs-recovery__input:focus {
+  border-color: #0738ee;
+}
+
+.cs-recovery__input[aria-invalid="true"] {
+  border-color: #b21c28;
+}
+
+.cs-recovery__input:disabled {
+  background: #f5f6f8;
+  color: #777b84;
+  cursor: wait;
+}
+
+.cs-recovery__password-wrap {
+  position: relative;
+}
+
+.cs-recovery__password-wrap .cs-recovery__input {
+  padding-right: 58px;
+}
+
+.cs-recovery__password-toggle {
+  position: absolute;
+  top: 10px;
+  right: 1px;
+  display: grid;
+  width: 54px;
+  height: 56px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #090909;
+  cursor: pointer;
+}
+
+.cs-recovery__password-toggle svg {
+  display: block;
+  width: 25px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.cs-recovery__field-error {
+  display: block;
+  min-height: 0;
+  margin-top: 7px;
+  color: #a81826;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.cs-recovery__field-error:empty {
+  display: none;
+}
+
+.cs-recovery__policy {
+  margin: 11px 0 0;
+  color: #555963;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.cs-recovery__policy-list {
+  display: grid;
+  gap: 5px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #555963;
+  font-size: 14px;
+}
+
+.cs-recovery__policy-list li::before {
+  display: inline-block;
+  width: 1.4em;
+  font-weight: 700;
+  content: "○";
+}
+
+.cs-recovery__policy-list li[data-valid="true"] {
+  color: #006641;
+}
+
+.cs-recovery__policy-list li[data-valid="true"]::before {
+  content: "✓";
+}
+
+.cs-recovery__match {
+  margin-top: 8px;
+  color: #555963;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.cs-recovery__match[data-match="true"] {
+  color: #006641;
+}
+
+.cs-recovery__match[data-match="false"] {
+  color: #a81826;
+}
+
+.cs-recovery__primary {
+  display: flex;
+  width: 100%;
+  min-height: 58px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 32px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 11px;
+  background: #090909;
+  color: #fff !important;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.cs-recovery__primary:hover {
+  background: #242424;
+  text-decoration: none !important;
+}
+
+.cs-recovery__primary:disabled {
+  opacity: 0.62;
+  cursor: wait;
+}
+
+.cs-recovery__primary--link {
+  text-decoration: none !important;
+}
+
+.cs-recovery__retry {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 5px;
+  margin-top: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #0738ee;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cs-recovery__retry:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cs-recovery__retry:disabled {
+  color: #0738ee;
+  cursor: default;
+}
+
+.cs-recovery__notice {
+  margin: 18px 0 0;
+  color: #a81826;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.cs-recovery__notice[hidden] {
+  display: none !important;
+}
+
+.cs-recovery__footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  color: #53565f;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.cs-recovery__footer a {
+  color: inherit;
+}
+
+.cs-recovery__visual {
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: #c9e2ff url("/agent-deliverables/03-password-recovery/assets/login.webp") center center / cover no-repeat;
+}
+
+@keyframes cs-recovery-appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 900px) {
+  .cs-recovery__layout {
+    display: block;
+  }
+
+  .cs-recovery__visual {
+    display: none;
+  }
+
+  .cs-recovery__main {
+    min-height: 100vh;
+    min-height: 100svh;
+    gap: 34px;
+    padding: 26px 6% 22px;
+  }
+
+  .cs-recovery__brand {
+    width: min(205px, 72%);
+  }
+
+  .cs-recovery__content {
+    width: min(100%, 500px);
+    margin: auto;
+  }
+
+  .cs-recovery__step h1 {
+    font-size: clamp(28px, 8vw, 42px);
+  }
+
+  .cs-recovery__step p {
+    font-size: 18px;
+  }
+
+  .cs-recovery__footer {
+    gap: 8px 18px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 360px) {
+  .cs-recovery__main {
+    padding-right: 6%;
+    padding-left: 6%;
+  }
+
+  .cs-recovery__back {
+    font-size: 17px;
+  }
+
+  .cs-recovery__step p {
+    font-size: 17px;
+  }
+
+  .cs-recovery__field label {
+    font-size: 17px;
+  }
+
+  .cs-recovery__primary {
+    font-size: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-recovery__step {
+    animation: none;
+  }
+
+  .cs-page--recovery *,
+  .cs-page--recovery *::before,
+  .cs-page--recovery *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
