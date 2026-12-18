@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Центр уведомлений CreditShield.">
+  <title>Центр уведомлений · CreditShield</title>
+  <link rel="icon" href="../../CreditShield/pages/12-notifications/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./page.css">
+  <script src="./page.js" defer></script>
+  <script defer>
+    window.addEventListener('DOMContentLoaded', function () {
+      var root = document.getElementById('notifications-root');
+      if (root && window.CreditShieldPages && window.CreditShieldPages.notifications) {
+        window.CreditShieldPages.notifications.mount(root, window.CreditShieldServices || {});
+      }
+    });
+  </script>
+</head>
+<body>
+  <main id="notifications-root" aria-label="Центр уведомлений"></main>
+</body>
+</html>
