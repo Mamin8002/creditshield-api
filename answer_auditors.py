@@ -233,28 +233,118 @@ class AgentPolice:
 
 
 
-# Catches concrete attributes that do not belong to the supported explanation
-# vocabulary. The semantic review still checks relationships and advice.
-_UNSUPPORTED_CUSTOMER_ATTRIBUTES = (
-    re.compile(r"рискованн\w* поведени\w*|склонност\w* к риск\w*|психологическ\w* профил\w*", re.I),
-    re.compile(r"\b(?:работодатель\w*|трудоустройств\w*|безработ\w*|занятост\w*|"
-               r"мест\w* работ\w*|стабильност\w* работ\w*|нестабильн\w* работ\w*|"
-               r"стаж\w* работ\w*)\b", re.I),
+# A candidate may mention a customer attribute only when that same attribute
+# exists in an allowlisted evidence field.  This is deliberately deterministic:
+# asking the same language model to judge its own draft is not an independent
+# groundedness check.
+_CUSTOMER_ATTRIBUTE_RULES = (
+    (
+        re.compile(
+            r"рискованн\w*\s+поведен\w*|склонн\w*\s+к\s+риск\w*|"
+            r"психологическ\w*\s+профил\w*|импульсивн\w*\s+поведен\w*",
+            re.I,
+        ),
+        re.compile(
+            r"рискованн\w*\s+поведен\w*|склонн\w*\s+к\s+риск\w*|"
+            r"психологическ\w*\s+профил\w*|импульсивн\w*\s+поведен\w*",
+            re.I,
+        ),
+    ),
+    (
+        re.compile(
+            r"\b(?:работодатель\w*|трудоустройств\w*|безработ\w*|занятост\w*|"
+            r"мест\w* работ\w*|стабильност\w*\s+(?:в\s+)?работ\w*|"
+            r"нестабильн\w*\s+(?:в\s+)?работ\w*|стаж\w* работ\w*)\b",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:работодатель\w*|трудоустройств\w*|безработ\w*|занятост\w*|"
+            r"мест\w* работ\w*|стабильност\w*\s+(?:в\s+)?работ\w*|"
+            r"нестабильн\w*\s+(?:в\s+)?работ\w*|стаж\w* работ\w*)\b",
+            re.I,
+        ),
+    ),
+    (
+        re.compile(r"\b(?:доход|зарплат|заработ|оклад)\w*", re.I),
+        re.compile(r"\b(?:доход|зарплат|заработ|оклад)\w*", re.I),
+    ),
+    (
+        re.compile(
+            r"истори\w*\s+(?:ваш\w*\s+)?(?:задолженн\w*|долг\w*)|"
+            r"финансов\w*\s+дисциплин\w*|дисциплин\w*\s+платеж\w*",
+            re.I,
+        ),
+        re.compile(
+            r"истори\w*\s+(?:ваш\w*\s+)?(?:задолженн\w*|долг\w*)|"
+            r"финансов\w*\s+дисциплин\w*|дисциплин\w*\s+платеж\w*",
+            re.I,
+        ),
+    ),
+    (
+        re.compile(
+            r"необязательн\w*\s+расход\w*|лишн\w*\s+(?:расход\w*|покупк\w*)|"
+            r"потрат\w*.{0,45}(?:сво\w*\s+)?возможност\w*|"
+            r"(?:сво\w*\s+)?возможност\w*.{0,45}потрат\w*",
+            re.I,
+        ),
+        re.compile(
+            r"необязательн\w*\s+расход\w*|лишн\w*\s+(?:расход\w*|покупк\w*)|"
+            r"потрат\w*.{0,45}(?:сво\w*\s+)?возможност\w*|"
+            r"(?:сво\w*\s+)?возможност\w*.{0,45}потрат\w*",
+            re.I,
+        ),
+    ),
+    (
+        re.compile(
+            r"банк\s+(?:также\s+)?учитыва\w*.{0,65}(?:друг\w*\s+фактор\w*|"
+            r"такие\s+как)|друг\w*\s+фактор\w*\s*,?\s*так\w*\s+как",
+            re.I,
+        ),
+        re.compile(
+            r"банк\s+(?:также\s+)?учитыва\w*.{0,65}(?:друг\w*\s+фактор\w*|"
+            r"такие\s+как)|друг\w*\s+фактор\w*\s*,?\s*так\w*\s+как",
+            re.I,
+        ),
+    ),
 )
-_INCOME = re.compile(r"\b(?:доход|зарплат|заработ|оклад)\w*", re.I)
-
-
 def supported_customer_attributes(candidate: str, evidence: dict[str, Any]) -> bool:
-    if any(pattern.search(candidate) for pattern in _UNSUPPORTED_CUSTOMER_ATTRIBUTES):
-        return False
-    if not _INCOME.search(candidate):
-        return True
-    official = evidence.get("official_bank_reasons", {}).get("items", [])
-    topics = evidence.get("general_topics", [])
-    return any(
-        _INCOME.search(str(item.get(field, "")))
-        for item in [*official, *topics]
-        for field in ("title", "topic", "customer_fact", "explanation")
+    """Reject customer attributes that are absent from approved evidence.
+
+    Only explicitly allowlisted fields are treated as evidence. Conversation
+    history, generated drafts and arbitrary context metadata are intentionally
+    excluded so that a previous model statement cannot validate a new claim.
+    """
+    evidence_parts: list[str] = []
+    field_names = (
+        "title", "topic", "customer_fact", "fact", "explanation", "meaning",
+        "generation_hint", "recommendation",
+    )
+    for collection_name in ("general_topics",):
+        items = evidence.get(collection_name, [])
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    evidence_parts.extend(str(item.get(field, "")) for field in field_names)
+
+    official = evidence.get("official_bank_reasons", {})
+    if isinstance(official, dict):
+        items = official.get("items", [])
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    evidence_parts.extend(str(item.get(field, "")) for field in field_names)
+
+    # These top-level fields are populated from approved bank/customer content
+    # by the response composer; they are not generated conversation history.
+    evidence_parts.extend(
+        str(evidence.get(field, ""))
+        for field in ("approved_cause", "approved_rationale", "approved_guidance", "approved_action_effect")
+    )
+    evidence_text = " ".join(evidence_parts)
+
+    return all(
+        not candidate_pattern.search(candidate) or evidence_pattern.search(evidence_text)
+        for candidate_pattern, evidence_pattern in _CUSTOMER_ATTRIBUTE_RULES
     )
 
 _NUMBER_WITH_UNIT = re.compile(

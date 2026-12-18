@@ -105,7 +105,10 @@ def _grounded(candidate: str, context: dict[str, Any]) -> bool:
     if (not candidate or len(candidate) > 2500 or FORBIDDEN.search(candidate)
             or re.search(r"\b[A-Za-z]{2,}\b", candidate)
             or UNSAFE_ADVICE.search(candidate) or UNSUPPORTED_FINANCIAL_CLAIMS.search(candidate)
-            or not _numeric_claims_grounded(candidate, context)):
+            or not _numeric_claims_grounded(candidate, context)
+            # This deterministic allowlist is mandatory on every generation
+            # path.  It must not depend on self.llm or a second Qwen verdict.
+            or not supported_customer_attributes(candidate, context)):
         return False
     # Factor names and their directions are checked by ShapHonestyAuditor,
     # which segments text at factor boundaries. Do not duplicate that check

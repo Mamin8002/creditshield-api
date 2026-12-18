@@ -643,6 +643,58 @@ def test_qwen_rewrite_guard_rejects_new_financial_claims():
     )
 
 
+def test_groundedness_rejects_the_december_qwen_hallucination_without_a_second_model(monkeypatch):
+    from narrator import QwenNarrator, _grounded
+
+    context = {
+        "official_bank_reasons": {"status": "unavailable", "items": []},
+        "general_topics": [{
+            "topic": "использование доступного кредитного лимита",
+            "effect": "в сторону повышения риска",
+            "meaning": "Показатель отражает долю доступного кредитного лимита, занятую задолженностью.",
+            "customer_fact": "В анкете указано использование доступного кредитного лимита.",
+        }],
+    }
+    unsupported_draft = (
+        "Использование доступного кредитного лимита учитывается при оценке риска, потому что это показатель, "
+        "который помогает банку понять, насколько вы можете потратиться без превысить свои возможности. "
+        "Если вы используете значительную часть вашего кредита, это может говорить о том, что вы более склонны "
+        "к рискованному поведению, например, взять больше денег или потратиться на необязательные расходы. "
+        "Однако банк также учитывает другие факторы, такие как ваша стабильность в работе, уровень доходов "
+        "и история задолженности."
+    )
+
+    # The required gate must reject this even when no separate LLM reviewer is
+    # loaded.  A second call to the same generative model is not independent.
+    assert not _grounded(unsupported_draft, context)
+
+    narrator = QwenNarrator("unused")
+    monkeypatch.setattr(narrator, "_generate", lambda *args, **kwargs: unsupported_draft)
+    fallback = "Использование доступного кредитного лимита повышает риск просрочки."
+    answer = narrator.explain(context, "Поясните этот показатель.", fallback=fallback)
+
+    assert answer == fallback
+    assert narrator.last_audit["accepted"] is False
+    assert narrator.last_audit["grounded_passed"] is False
+    assert narrator.last_audit["fallback_used"] is True
+
+
+def test_customer_attribute_grounding_requires_matching_allowlisted_evidence():
+    from answer_auditors import supported_customer_attributes
+
+    context = {"general_topics": [{
+        "topic": "использование доступного кредитного лимита",
+        "customer_fact": "Вы использовали часть доступного кредитного лимита.",
+    }]}
+    assert not supported_customer_attributes("У вас стабильность в работе и высокий доход.", context)
+
+    income_context = {"general_topics": [{
+        "topic": "соотношение долговых обязательств и дохода",
+        "meaning": "Показатель сопоставляет платежи по долгам с ежемесячным доходом.",
+    }]}
+    assert supported_customer_attributes("Показатель сопоставляет платежи с вашим доходом.", income_context)
+
+
 def test_agent_police_blocks_leaks_unconfirmed_bank_claims_and_unsafe_advice():
     from answer_auditors import AgentPolice
 
