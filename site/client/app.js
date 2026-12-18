@@ -91,18 +91,11 @@ const conversation = {
     ['user', 'Что я могу сделать?'],
     ['bank', 'Посмотрите, сколько у вас обычно остаётся к концу месяца. Сравните эту сумму с платежом по новому кредиту. Если денег остаётся впритык, можно вернуться к заявке, когда закончится один из текущих кредитов.']
   ],
-  unknown: [
-    ['bank', 'По доступным данным определить причину отказа нельзя.'],
-    ['user', 'А если причина неизвестна?'],
-    ['bank', 'Модель показывает, какие факторы повлияли на оценку риска. Точная причина решения по этим данным неизвестна.']
-  ]
 };
-let currentConversation = 'initial';
 let chatAnimationTimer = 0;
 
 function renderConversation(name, { scroll = true } = {}) {
   const messages = conversation[name] || conversation.initial;
-  currentConversation = name;
   window.clearTimeout(chatAnimationTimer);
   phoneMessages.replaceChildren();
   const fragment = document.createDocumentFragment();
@@ -131,8 +124,6 @@ function renderConversation(name, { scroll = true } = {}) {
 $$('.question-button').forEach((button) => {
   button.addEventListener('click', () => renderConversation(button.dataset.question));
 });
-$('#unknown-question')?.addEventListener('click', () => renderConversation('unknown'));
-$('#restart-chat')?.addEventListener('click', () => renderConversation('initial'));
 $('#hero-question')?.addEventListener('click', () => {
   renderConversation('change');
   $('#conversation').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
