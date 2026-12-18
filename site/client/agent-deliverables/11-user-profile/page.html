@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafbfd">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Мой профиль · CreditShield</title>
+  <link rel="stylesheet" href="/agent-deliverables/11-user-profile/page.css">
+  <script defer src="/agent-deliverables/11-user-profile/page.js"></script>
+</head>
+<body style="min-height:100%;margin:0;background:#fafbfd">
+  <main id="cs-profile-root" class="cs-page--profile" data-profile-root aria-label="Мой профиль">
+    <div class="csp-loading" role="status" aria-live="polite">Загрузка профиля…</div>
+  </main>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      var root = document.getElementById('cs-profile-root');
+      if (root && window.CreditShieldPages && window.CreditShieldPages.profile) {
+        window.creditShieldProfilePage = window.CreditShieldPages.profile.mount(root, window.CreditShieldServices || {});
+      }
+    });
+  </script>
+</body>
+</html>
