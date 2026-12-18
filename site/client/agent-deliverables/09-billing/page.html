@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Тариф и платежи · CreditShield</title>
+  <link rel="icon" href="../../CreditShield/pages/09-billing/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./page.css">
+  <script defer src="./page.js"></script>
+</head>
+<body>
+  <main id="creditshield-billing-root" aria-label="Тариф и платежи">
+    <div class="cs-page--billing" data-billing-page></div>
+  </main>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      var root = document.getElementById('creditshield-billing-root');
+      if (root && window.CreditShieldPages && window.CreditShieldPages.billing) {
+        window.CreditShieldPages.billing.mount(root, window.CreditShieldServices || {});
+      }
+    });
+  </script>
+</body>
+</html>

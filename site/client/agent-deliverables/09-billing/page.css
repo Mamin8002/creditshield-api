@@ -1,0 +1,399 @@
+@font-face {
+  font-family: Manrope;
+  src: url("../../agent-deliverables/09-billing/assets/Manrope_400Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Manrope;
+  src: url("../../agent-deliverables/09-billing/assets/Manrope_700Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+.cs-page--billing {
+  --cs-billing-blue: #0738ee;
+  --cs-billing-blue-dark: #052fc8;
+  --cs-billing-ink: #101522;
+  --cs-billing-muted: #59657b;
+  --cs-billing-border: #d6dce7;
+  --cs-billing-soft: #f1f3f7;
+  --cs-billing-bg: #fafbfd;
+  --cs-billing-radius: 17px;
+  width: 100%;
+  min-width: 0;
+  color: var(--cs-billing-ink);
+  font-family: Manrope, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.cs-page--billing,
+.cs-page--billing *,
+.cs-page--billing *::before,
+.cs-page--billing *::after { box-sizing: border-box; }
+
+.cs-page--billing button,
+.cs-page--billing select { font: inherit; }
+
+.cs-page--billing button { cursor: pointer; }
+.cs-page--billing button:disabled,
+.cs-page--billing select:disabled { cursor: not-allowed; opacity: .58; }
+
+.cs-page--billing button:focus-visible,
+.cs-page--billing select:focus-visible,
+.cs-page--billing a:focus-visible,
+.cs-page--billing [tabindex]:focus-visible {
+  outline: 3px solid #4774ff;
+  outline-offset: 3px;
+}
+
+.cs-page--billing [hidden] { display: none !important; }
+.cs-page--billing h1,
+.cs-page--billing h2,
+.cs-page--billing p { margin-top: 0; }
+.cs-page--billing h1,
+.cs-page--billing h2 { color: #080c17; letter-spacing: -.045em; }
+.cs-page--billing h1 { margin-bottom: 5px; font-size: clamp(29px, 3.1vw, 42px); line-height: 1.14; font-weight: 700; }
+.cs-page--billing h2 { margin-bottom: 0; font-size: clamp(18px, 1.55vw, 24px); line-height: 1.3; font-weight: 700; }
+.cs-page--billing svg { display: block; width: 21px; height: 21px; flex: 0 0 auto; }
+
+.cs-billing__topbar {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18px;
+  margin-bottom: 17px;
+}
+
+.cs-billing__service {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 9px;
+  color: #657187;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cs-billing__service-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: #98a2b3; }
+.cs-billing__service[data-state="online"] .cs-billing__service-dot { background: #159447; }
+.cs-billing__service[data-state="offline"] .cs-billing__service-dot { background: #cf3541; }
+
+.cs-billing__refresh-button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #53617a;
+  font-size: 12px;
+  font-weight: 700;
+}
+.cs-billing__refresh-button svg { width: 17px; height: 17px; }
+.cs-billing__refresh-button:hover { border-color: #e0e6f0; background: #f3f6fc; color: var(--cs-billing-blue); }
+
+.cs-billing__icon-button {
+  position: relative;
+  display: inline-grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #141a29;
+}
+
+.cs-billing__icon-button:hover:not(:disabled) { border-color: #e0e6f0; background: #f3f6fc; color: var(--cs-billing-blue); }
+.cs-billing__icon-button svg { width: 23px; height: 23px; }
+.cs-billing__icon-button [data-notification-count] { position: absolute; top: 2px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: #e33b4b; color: #fff; font-size: 10px; line-height: 17px; text-align: center; }
+
+.cs-billing__heading-row {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 23px;
+}
+
+.cs-billing__subtitle { margin: 0; color: var(--cs-billing-muted); font-size: 13px; }
+
+.cs-billing__month,
+.cs-billing__filter {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  border: 1px solid var(--cs-billing-border);
+  border-radius: 11px;
+  background: #fff;
+  color: #182035;
+}
+
+.cs-billing__month { min-width: 260px; }
+.cs-billing__month svg { width: 22px; height: 22px; color: #34415b; }
+.cs-billing__month select,
+.cs-billing__filter select { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font-size: 14px; cursor: pointer; }
+.cs-billing__month select { flex: 1; }
+
+.cs-billing__notice {
+  margin: 0 0 18px;
+  padding: 12px 15px;
+  border: 1px solid #c8d7ff;
+  border-radius: 11px;
+  background: #eef3ff;
+  color: #173a9d;
+  font-size: 13px;
+}
+
+.cs-billing__notice.is-error { border-color: #f2c5c8; background: #fff1f1; color: #8d202a; }
+.cs-billing__notice.is-warning { border-color: #f1ddb1; background: #fff8e9; color: #78520a; }
+
+.cs-billing__pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin: 0 0 27px; }
+
+.cs-billing__card,
+.cs-billing__panel,
+.cs-billing__reminders {
+  min-width: 0;
+  border: 1px solid var(--cs-billing-border);
+  border-radius: var(--cs-billing-radius);
+  background: #fff;
+  box-shadow: 0 1px 2px #12234705;
+}
+
+.cs-billing__card { display: flex; min-height: 248px; flex-direction: column; align-items: flex-start; padding: 23px 24px 19px; }
+.cs-billing__accrual { border-color: #c6d6f8; background: linear-gradient(112deg, #f8fbff 0%, #e9f1ff 100%); }
+.cs-billing__card-heading { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; }
+.cs-billing__card-heading h2 { max-width: 80%; }
+
+.cs-billing__tag {
+  display: inline-flex;
+  min-height: 29px;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 8px;
+  background: #e2f8e8;
+  color: #14702d;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cs-billing__price-line { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 9px; margin-top: 15px; }
+.cs-billing__price-line strong,
+.cs-billing__accrual-amount { color: #05080f; font-size: clamp(35px, 4vw, 59px); line-height: 1.13; font-weight: 700; letter-spacing: -.055em; overflow-wrap: anywhere; }
+.cs-billing__price-line span { color: #53607a; font-size: clamp(14px, 1.3vw, 19px); }
+
+.cs-billing__included { display: flex; align-items: flex-start; gap: 11px; margin: 16px 0 8px; color: #222b3d; font-size: 14px; }
+.cs-billing__check { display: grid; width: 24px; height: 24px; flex: 0 0 24px; place-items: center; border-radius: 50%; background: var(--cs-billing-blue); color: #fff; }
+.cs-billing__check svg { width: 15px; height: 15px; stroke-width: 2.4; }
+.cs-billing__meta { margin: 6px 0 0; color: #6a7487; font-size: 12px; }
+.cs-billing__accrual-amount { display: block; margin-top: 16px; }
+.cs-billing__accrual-basis { margin: 11px 0 0; color: #42516f; font-size: 15px; }
+.cs-billing__accrual-note { margin: 5px 0 0; color: #69758b; font-size: 11px; }
+.cs-billing__card-action { display: flex; min-height: 35px; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: auto; padding-top: 12px; }
+.cs-billing__text-button { display: inline-flex; min-height: 36px; align-items: center; justify-content: flex-start; gap: 7px; padding: 4px 0; border: 0; background: transparent; color: var(--cs-billing-blue); font-size: 15px; font-weight: 700; text-align: left; text-decoration: none; }
+.cs-billing__text-button:hover:not(:disabled) { color: var(--cs-billing-blue-dark); text-decoration: underline; text-underline-offset: 3px; }
+.cs-billing__text-button svg { width: 19px; height: 19px; }
+.cs-billing__inline-state { color: #788397; font-size: 12px; }
+
+.cs-billing__panel { padding: 21px 22px 18px; }
+.cs-billing__panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.cs-billing__panel-caption { margin: 4px 0 0; color: #748096; font-size: 12px; }
+.cs-billing__filter { min-width: 170px; min-height: 43px; padding-inline: 12px; }
+.cs-billing__filter select { font-size: 13px; }
+
+.cs-billing__table-wrap { width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-inline: contain; }
+.cs-billing__table { width: 100%; min-width: 830px; border-collapse: separate; border-spacing: 0; color: #171d2b; font-size: 14px; text-align: left; }
+.cs-billing__table th { padding: 13px 15px; background: var(--cs-billing-soft); color: #46516a; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.cs-billing__table th:first-child { border-radius: 8px 0 0 8px; }
+.cs-billing__table th:last-child { border-radius: 0 8px 8px 0; }
+.cs-billing__table td { padding: 12px 15px; border-bottom: 1px solid #e0e5ed; vertical-align: middle; }
+.cs-billing__table tbody tr:last-child td { border-bottom: 0; }
+.cs-billing__invoice-number { font-weight: 700; white-space: nowrap; }
+.cs-billing__loading-cell { height: 94px; color: #748096; text-align: center; }
+.cs-billing__status { display: inline-flex; min-height: 29px; align-items: center; justify-content: center; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.cs-billing__status.is-due { background: #fff0cf; color: #885000; }
+.cs-billing__status.is-paid { background: #dcf7e2; color: #0c762b; }
+.cs-billing__status.is-overdue { background: #ffe3e4; color: #a11b28; }
+.cs-billing__status.is-forming { background: #e3edff; color: #1745bc; }
+.cs-billing__status.is-unknown { background: #eff1f5; color: #626d80; }
+.cs-billing__download-button { white-space: nowrap; }
+.cs-billing__muted { color: #7a8496; font-size: 12px; }
+.cs-billing__empty,
+.cs-billing__table-error { padding: 22px 12px 5px; color: #6b768b; font-size: 13px; text-align: center; }
+.cs-billing__table-error { color: #9b2530; }
+
+.cs-billing__reminders { margin-top: 17px; padding: 18px 22px; }
+.cs-billing__reminders-title { margin: 0 0 13px !important; color: #313c52 !important; font-size: 15px !important; letter-spacing: -.02em !important; }
+.cs-billing__reminder { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 4px; border-top: 1px solid #e5e9f0; }
+.cs-billing__reminder-copy { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 5px 10px; }
+.cs-billing__reminder-copy strong { font-size: 15px; }
+.cs-billing__reminder-copy span { color: #37445d; font-size: 14px; }
+.cs-billing__reminder-copy small { flex: 0 0 100%; color: #69758b; font-size: 12px; }
+.cs-billing__reminder.is-overdue .cs-billing__reminder-copy span { color: #a11b28; }
+.cs-billing__primary-button,
+.cs-billing__secondary-button {
+  display: inline-flex;
+  min-height: 45px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 9px 16px;
+  border: 1px solid var(--cs-billing-blue);
+  border-radius: 9px;
+  background: var(--cs-billing-blue);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cs-billing__primary-button:hover:not(:disabled) { border-color: var(--cs-billing-blue-dark); background: var(--cs-billing-blue-dark); }
+.cs-billing__primary-button svg { width: 19px; height: 19px; }
+.cs-billing__secondary-button { border-color: #d6dce7; background: #fff; color: #34415a; }
+.cs-billing__secondary-button:hover:not(:disabled) { background: #f4f6fb; }
+.cs-billing__privacy-note { margin: 15px 2px 0; color: #7a8496; font-size: 11px; }
+
+.cs-billing__dialog {
+  width: min(940px, calc(100vw - 28px));
+  max-width: 940px;
+  max-height: min(88vh, 850px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #d5dce8;
+  border-radius: 17px;
+  background: #fff;
+  color: var(--cs-billing-ink);
+  box-shadow: 0 22px 70px #11224530;
+}
+.cs-billing__dialog::backdrop { background: #07142e70; backdrop-filter: blur(2px); }
+.cs-billing__dialog-heading { display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 22px; border-bottom: 1px solid #e5e9f0; }
+.cs-billing__dialog-heading h2 { font-size: 21px; }
+.cs-billing__dialog-close { width: 38px; height: 38px; flex-basis: 38px; }
+.cs-billing__dialog-body { max-height: calc(88vh - 70px); padding: 20px 22px 22px; overflow: auto; }
+.cs-billing__dialog-body p { color: #626e83; font-size: 13px; }
+.cs-billing__dialog-loading { padding: 15px 0; }
+.cs-billing__details-meta { margin-bottom: 8px; font-weight: 700; }
+.cs-billing__details-rule { padding: 10px 12px; border-radius: 9px; background: #eef3ff; color: #324c87 !important; }
+.cs-billing__detail-table-wrap { width: 100%; overflow-x: auto; }
+.cs-billing__detail-table { width: 100%; min-width: 650px; border-collapse: collapse; font-size: 12px; text-align: left; }
+.cs-billing__detail-table th { padding: 10px; background: #f1f3f7; color: #4a566d; }
+.cs-billing__detail-table td { padding: 11px 10px; border-bottom: 1px solid #e5e9f0; overflow-wrap: anywhere; }
+.cs-billing__details-total { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 0; border-top: 1px solid #dfe5ee; }
+.cs-billing__details-total span { color: #667187; font-size: 13px; }
+.cs-billing__details-total strong { font-size: 20px; }
+.cs-billing__dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+.cs-billing__dialog-hint { margin: 13px 0 0; color: #788397 !important; font-size: 11px !important; }
+.cs-billing__dialog-error { margin-bottom: 12px; padding: 12px; border-radius: 9px; background: #fff1f1; color: #94252e; font-size: 13px; }
+.cs-billing__document-list { display: grid; gap: 8px; }
+.cs-billing__document-item { display: flex; width: 100%; min-height: 52px; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e0e6ef; border-radius: 10px; background: #fff; color: #26334b; text-align: left; }
+.cs-billing__document-item:hover { border-color: #a9bdf6; background: #f5f8ff; color: var(--cs-billing-blue); }
+.cs-billing__document-item span { flex: 1; font-size: 14px; font-weight: 700; }
+.cs-billing__notification-list { display: grid; gap: 12px; }
+.cs-billing__notification-list article { padding: 12px 0; border-bottom: 1px solid #e5e9f0; }
+.cs-billing__notification-list article:last-child { border-bottom: 0; }
+.cs-billing__notification-list article strong { font-size: 14px; }
+.cs-billing__contract-text { color: #303b50; font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
+.cs-billing__sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
+
+@media (max-width: 1120px) {
+  .cs-billing__pair { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .cs-billing__card { min-height: 225px; }
+}
+
+@media (max-width: 680px) {
+  .cs-page--billing { font-size: 14px; }
+  .cs-billing__topbar { min-height: 30px; gap: 8px; margin-bottom: 9px; }
+  .cs-billing__service { font-size: 11px; }
+  .cs-billing__refresh-button { min-height: 32px; padding: 4px 5px; font-size: 11px; }
+  .cs-billing__refresh-button svg { width: 15px; height: 15px; }
+  .cs-billing__icon-button { width: 38px; height: 38px; flex-basis: 38px; }
+  .cs-billing__heading-row { align-items: stretch; flex-direction: column; gap: 13px; margin-bottom: 15px; }
+  .cs-page--billing h1 { font-size: clamp(26px, 7vw, 32px); }
+  .cs-billing__subtitle { font-size: 12px; }
+  .cs-billing__month { width: 100%; min-width: 0; min-height: 44px; }
+  .cs-billing__month select { font-size: 13px; }
+  .cs-billing__pair { gap: 11px; margin-bottom: 15px; }
+  .cs-billing__card { min-height: 0; padding: 16px 14px 14px; border-radius: 13px; }
+  .cs-page--billing h2 { font-size: 18px; }
+  .cs-billing__card-heading h2 { max-width: none; }
+  .cs-billing__tag { min-height: 25px; padding: 3px 8px; font-size: 11px; }
+  .cs-billing__price-line { gap: 7px; margin-top: 11px; }
+  .cs-billing__price-line strong,
+  .cs-billing__accrual-amount { font-size: clamp(31px, 9vw, 42px); }
+  .cs-billing__price-line span { font-size: 13px; }
+  .cs-billing__included { gap: 8px; margin: 11px 0 4px; font-size: 12px; }
+  .cs-billing__check { width: 21px; height: 21px; flex-basis: 21px; }
+  .cs-billing__check svg { width: 13px; height: 13px; }
+  .cs-billing__accrual-amount { margin-top: 11px; }
+  .cs-billing__accrual-basis { margin-top: 7px; font-size: 13px; }
+  .cs-billing__accrual-note { font-size: 10px; }
+  .cs-billing__card-action { min-height: 31px; padding-top: 8px; }
+  .cs-billing__text-button { min-height: 32px; font-size: 13px; }
+  .cs-billing__panel { padding: 15px 12px 13px; border-radius: 13px; }
+  .cs-billing__panel-heading { align-items: flex-start; flex-direction: column; gap: 11px; margin-bottom: 13px; }
+  .cs-billing__filter { width: 100%; min-height: 40px; }
+  .cs-billing__table-wrap { overflow: visible; }
+  .cs-billing__table,
+  .cs-billing__table tbody { display: block; width: 100%; min-width: 0; }
+  .cs-billing__table thead { display: none; }
+  .cs-billing__table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 10px; padding: 9px 2px 10px; border-bottom: 1px solid #e0e5ed; }
+  .cs-billing__table tbody tr:last-child { border-bottom: 0; }
+  .cs-billing__table td { display: flex; min-width: 0; align-items: baseline; gap: 5px; padding: 4px 2px; border: 0; font-size: 11px; overflow-wrap: anywhere; }
+  .cs-billing__table td::before { content: attr(data-label) ":"; flex: 0 0 auto; color: #768196; font-size: 10px; }
+  .cs-billing__table td:nth-child(even) { justify-content: flex-end; text-align: right; }
+  .cs-billing__table td:last-child { grid-column: 1 / -1; align-items: center; justify-content: flex-start; }
+  .cs-billing__table td:last-child::before { min-width: 73px; }
+  .cs-billing__invoice-number { white-space: normal; }
+  .cs-billing__status { min-height: 23px; padding: 2px 7px; font-size: 10px; white-space: normal; }
+  .cs-billing__download-button { min-height: 28px; font-size: 12px; }
+  .cs-billing__reminders { margin-top: 12px; padding: 14px 12px; }
+  .cs-billing__reminders-title { font-size: 13px !important; }
+  .cs-billing__reminder { align-items: stretch; flex-direction: column; gap: 9px; padding: 11px 2px; }
+  .cs-billing__reminder-copy { gap: 3px 8px; }
+  .cs-billing__reminder-copy strong { font-size: 13px; }
+  .cs-billing__reminder-copy span { font-size: 12px; }
+  .cs-billing__reminder-copy small { font-size: 11px; }
+  .cs-billing__primary-button,
+  .cs-billing__secondary-button { min-height: 42px; padding: 8px 12px; font-size: 12px; }
+  .cs-billing__reminder .cs-billing__primary-button { width: 100%; }
+  .cs-billing__privacy-note { font-size: 10px; }
+  .cs-billing__dialog { width: calc(100vw - 18px); max-height: 92vh; border-radius: 13px; }
+  .cs-billing__dialog-heading { min-height: 58px; padding: 11px 13px; }
+  .cs-billing__dialog-heading h2 { font-size: 18px; }
+  .cs-billing__dialog-body { max-height: calc(92vh - 59px); padding: 14px 12px 16px; }
+  .cs-billing__details-total { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .cs-billing__dialog-actions { justify-content: stretch; }
+  .cs-billing__dialog-actions button { flex: 1 1 100%; }
+}
+
+@media (max-width: 359px) {
+  .cs-billing__card { padding-inline: 11px; }
+  .cs-billing__card-heading { align-items: flex-start; }
+  .cs-billing__card-heading h2 { font-size: 16px; }
+  .cs-billing__price-line strong,
+  .cs-billing__accrual-amount { font-size: 29px; }
+  .cs-billing__panel { padding-inline: 9px; }
+  .cs-billing__table tbody tr { column-gap: 5px; }
+  .cs-billing__table td { font-size: 10px; }
+  .cs-billing__table td::before { font-size: 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-page--billing *,
+  .cs-page--billing *::before,
+  .cs-page--billing *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
