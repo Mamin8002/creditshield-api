@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafbfd">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Настройки организации · CreditShield</title>
+  <link rel="stylesheet" href="/agent-deliverables/10-organization-settings/page.css">
+  <script defer src="/agent-deliverables/10-organization-settings/page.js"></script>
+</head>
+<body>
+  <main id="cs-settings-root" class="cs-page--settings" aria-label="Настройки организации"></main>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      var root = document.getElementById('cs-settings-root');
+      if (root && window.CreditShieldPages && window.CreditShieldPages.settings) {
+        window.CreditShieldPages.settings.mount(root, window.CreditShieldServices || {});
+      }
+    });
+  </script>
+</body>
+</html>
