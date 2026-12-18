@@ -89,8 +89,12 @@ h1,h2,p{margin-top:0}
 .question-button{min-height:52px;padding:8px 20px;border:1.5px solid var(--blue);border-radius:28px;background:#fff;color:var(--blue);font-weight:700;font-size:18px;display:inline-flex;align-items:center;gap:16px;max-width:100%;text-align:left}
 .question-button span{font-size:22px}
 .question-button:hover{background:#f2f6ff}
-.text-action{display:block;border:0;background:transparent;color:var(--blue);padding:0;margin-top:22px;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
-.restart-action{margin-top:12px;color:#4b5565}
+.conversation-actions{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:24px}
+.text-action{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:52px;width:fit-content;max-width:100%;border:1.5px solid #c6d6ef;border-radius:14px;background:#f1f6ff;color:#153f7a;padding:12px 18px;font-size:17px;line-height:1.3;font-weight:750;text-align:center;text-decoration:none;cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.text-action:hover{background:#e5efff;border-color:#90b3e8}
+.text-action:focus-visible{outline:3px solid #90b8f5;outline-offset:3px}
+.restart-action{min-height:48px;border-color:#d8e0ec;background:#fff;color:#34435b;font-size:16px;font-weight:700}
+.restart-action:hover{background:#f5f7fa;border-color:#b9c5d6}
 .integration-section{min-height:645px;background:#070f30;color:#fff;overflow:clip;scroll-margin-top:82px}
 .integration-inner{min-height:645px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:40px;padding-block:70px}
 .integration-copy h2{font-size:68px}
@@ -173,6 +177,10 @@ h1,h2,p{margin-top:0}
 }
 @media(max-width:359px){:root{--container:calc(100% - 32px)}.hero h1{font-size:33px}.section-heading-row h2{font-size:30px}.steps-controls{gap:5px}.steps-counter{font-size:12px}.round-button{width:34px;height:34px}.step-caption{font-size:20px}.contact-card{padding-inline:16px}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.js .reveal{opacity:1;transform:none}}
+
+/* Make the conversation's secondary actions easy to read and tap. */
+.conversation-actions .text-action{margin-top:0}
+@media(max-width:767px){.conversation-actions{width:100%;margin-top:18px;gap:10px}.conversation-actions .text-action{width:100%;max-width:420px;min-height:50px;padding:11px 15px;font-size:16px}.conversation-actions .restart-action{min-height:46px;font-size:15px}}
 
 /* Keep the complete conversation visible inside the phone on tablet and mobile layouts. */
 @media (max-width: 1200px) {

@@ -10,7 +10,7 @@
   <link rel="preload" href="/creditshield/Manrope_400Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="/creditshield/Manrope_700Bold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/creditshield/art.css?v=3">
-  <link rel="stylesheet" href="/styles.css?v=3">
+  <link rel="stylesheet" href="/styles.css?v=4">
   <link rel="stylesheet" href="/app-shell.css?v=2">
   <link rel="stylesheet" href="/agent-deliverables/02-login/page.css?v=2">
   <link rel="stylesheet" href="/agent-deliverables/03-password-recovery/page.css?v=2">
@@ -142,8 +142,10 @@
             <button class="question-button" type="button" data-question="debt">Почему это важно? <span aria-hidden="true">→</span></button>
             <button class="question-button" type="button" data-question="change">Что я могу сделать? <span aria-hidden="true">→</span></button>
           </div>
-          <button class="text-action" id="unknown-question" type="button">А если причина неизвестна?</button>
-          <button class="text-action restart-action" id="restart-chat" type="button">Начать заново</button>
+          <div class="conversation-actions" aria-label="Дополнительные действия">
+            <button class="text-action" id="unknown-question" type="button">А если причина неизвестна?</button>
+            <button class="text-action restart-action" id="restart-chat" type="button">Начать заново</button>
+          </div>
         </div>
       </div>
     </section>
