@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Системное состояние CreditShield.">
+  <title>Страница не найдена · CreditShield</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="page.css">
+  <script defer src="page.js"></script>
+</head>
+<body>
+  <div class="cs-page--system" data-system-root>
+    <header class="cs-system__header">
+      <a class="cs-system__brand" href="/" aria-label="CreditShield — главная">
+        <img src="assets/logo.svg" alt="CreditShield" width="279" height="52">
+      </a>
+    </header>
+    <main class="cs-system__main" aria-labelledby="cs-system-heading">
+      <section class="cs-system__content">
+        <span class="cs-system__badge" hidden>Ошибка 404</span>
+        <img class="cs-system__art" src="assets/404.png" alt="" width="328" height="224">
+        <h1 class="cs-system__heading" id="cs-system-heading" tabindex="-1">Страница не найдена</h1>
+        <p class="cs-system__description">Проверьте адрес или вернитесь на главную.</p>
+        <p class="cs-system__detail" hidden></p>
+        <a class="cs-system__action" href="/" role="button">На главную</a>
+        <p class="cs-system__status" role="status" aria-live="polite" aria-atomic="true"></p>
+      </section>
+    </main>
+  </div>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var root = document.querySelector('[data-system-root]');
+      if (root && window.CreditShieldPages && window.CreditShieldPages.system) {
+        window.CreditShieldPages.system.mount(root, window.CreditShieldServices || {}, { state: '404' });
+      }
+    }, { once: true });
+  </script>
+</body>
+</html>

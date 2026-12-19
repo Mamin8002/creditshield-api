@@ -1,0 +1,310 @@
+@font-face {
+  font-family: "CreditShield Manrope";
+  src: url("assets/Manrope_400Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "CreditShield Manrope";
+  src: url("assets/Manrope_700Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+.cs-page--system,
+.cs-page--system *,
+.cs-page--system *::before,
+.cs-page--system *::after {
+  box-sizing: border-box;
+}
+
+.cs-page--system {
+  --css-ink: #080910;
+  --css-muted: #485068;
+  --css-blue: #0738ee;
+  --css-blue-hover: #002ac9;
+  --css-badge-bg: #e2ebff;
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  min-height: 100vh;
+  min-height: 100svh;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: #fff;
+  color: var(--css-ink);
+  font-family: "CreditShield Manrope", Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.cs-page--system button,
+.cs-page--system a {
+  font: inherit;
+}
+
+.cs-page--system [hidden] {
+  display: none !important;
+}
+
+/* A permission error inside one cabinet block must not cover the whole app. */
+.cs-page--system.cs-page--system--inline {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  height: auto;
+  min-height: 420px;
+  overflow: visible;
+}
+
+.cs-system__header {
+  display: flex;
+  min-height: 80px;
+  align-items: center;
+  padding: 24px 5%;
+}
+
+.cs-system__brand {
+  display: inline-flex;
+  width: min(230px, 58vw);
+  align-items: center;
+  border-radius: 4px;
+  text-decoration: none;
+}
+
+.cs-system__brand img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.cs-system__brand:focus-visible,
+.cs-system__action:focus-visible {
+  outline: 3px solid #529aff;
+  outline-offset: 4px;
+}
+
+.cs-system__main {
+  display: flex;
+  width: 100%;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 22px 48px;
+  text-align: center;
+}
+
+.cs-system__content {
+  display: flex;
+  width: min(100%, 760px);
+  flex-direction: column;
+  align-items: center;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+
+.cs-system__badge {
+  display: inline-flex;
+  min-height: 31px;
+  align-items: center;
+  justify-content: center;
+  margin: 0 0 10px;
+  padding: 4px 20px;
+  border-radius: 24px;
+  background: var(--css-badge-bg);
+  color: #0738dc;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.cs-system__art {
+  display: block;
+  width: min(340px, 78vw);
+  max-width: 100%;
+  height: auto;
+  margin: 4px auto 8px;
+  object-fit: contain;
+}
+
+.cs-system__heading {
+  max-width: 100%;
+  margin: 8px 0 0;
+  color: var(--css-ink);
+  font-size: clamp(28px, 4vw, 52px);
+  font-weight: 700;
+  letter-spacing: -.045em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.cs-system__description {
+  max-width: 680px;
+  margin: 12px 0 0;
+  color: var(--css-muted);
+  font-size: clamp(18px, 2vw, 22px);
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.cs-system__detail {
+  max-width: 620px;
+  margin: 12px 0 0;
+  color: #56627a;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.cs-system__action {
+  display: inline-flex;
+  min-width: min(254px, 100%);
+  min-height: 54px;
+  align-items: center;
+  justify-content: center;
+  margin: 26px 0 0;
+  padding: 14px 28px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--css-blue);
+  color: #fff;
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color .16s ease, box-shadow .16s ease;
+}
+
+.cs-system__action:hover:not(:disabled) {
+  background: var(--css-blue-hover);
+}
+
+.cs-system__action:disabled {
+  cursor: not-allowed;
+  opacity: .7;
+}
+
+.cs-system__status {
+  width: min(100%, 660px);
+  min-height: 24px;
+  margin: 14px 0 0;
+  color: #485068;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.cs-system__status:empty {
+  min-height: 0;
+  margin-top: 0;
+}
+
+@media (min-width: 900px) {
+  .cs-system__header {
+    min-height: 88px;
+  }
+
+  .cs-system__main {
+    padding-bottom: 64px;
+  }
+
+  .cs-system__art {
+    margin-top: 8px;
+    margin-bottom: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .cs-system__header {
+    min-height: 68px;
+    padding: 20px 5%;
+  }
+
+  .cs-system__brand {
+    width: min(210px, 62vw);
+  }
+
+  .cs-system__main {
+    padding: 6px 6vw 32px;
+  }
+
+  .cs-system__badge {
+    margin-bottom: 6px;
+    font-size: 14px;
+  }
+
+  .cs-system__art {
+    width: min(340px, 78vw);
+    margin-top: 0;
+    margin-bottom: 6px;
+  }
+
+  .cs-system__heading {
+    margin-top: 6px;
+    font-size: clamp(28px, 8vw, 36px);
+  }
+
+  .cs-system__description {
+    margin-top: 10px;
+    font-size: 18px;
+  }
+
+  .cs-system__action {
+    width: min(100%, 340px);
+    margin-top: 22px;
+    padding-inline: 18px;
+  }
+}
+
+@media (max-width: 359px) {
+  .cs-system__main {
+    padding-inline: 18px;
+  }
+
+  .cs-system__brand {
+    width: min(190px, 66vw);
+  }
+
+  .cs-system__action {
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cs-system__art {
+    animation: cs-system-arrive .32s ease-out both, cs-system-float 3s ease-in-out .32s 1;
+  }
+
+  @keyframes cs-system-arrive {
+    from { opacity: .75; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes cs-system-float {
+    50% { transform: translateY(-6px); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-page--system *,
+  .cs-page--system *::before,
+  .cs-page--system *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
